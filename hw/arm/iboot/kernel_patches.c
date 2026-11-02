@@ -693,14 +693,9 @@ static void ck_kp_img4_patches(CKPatcherRange* range)
 {
     // in Img4DecodePerformTrustEvaluationWithCallbacksInternal
     static const uint8_t pattern[] = {
-        0x01,
-        0x09,
-        0x43,
-        0xB2,    // orr x1, x9, #0xe000000000000000
+        0x01, 0x09, 0x43, 0xB2    // orr x1, x9/x8, #0xe000000000000000
     };
-    static const uint8_t mask[] = {
-        0xDF, 0xFF, 0xFF, 0xFF,
-    };
+    static const uint8_t mask[] = {0xDF, 0xFF, 0xFF, 0xFF};
     QEMU_BUILD_BUG_ON(sizeof(pattern) != sizeof(mask));
     ck_patcher_find_callback(range, "allow unsigned firmware in img4_firmware_evaluate", pattern, mask, sizeof(pattern),
                              sizeof(uint32_t), 1, ck_kp_img4_callback);
