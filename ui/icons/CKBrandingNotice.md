@@ -1,6 +1,6 @@
 # “ChefKiss Inferno” Project Branding Notice
 
-The artworks located at the source path: `ui/icons/inferno` and installed at: `hicolor/<dimension>/apps/inferno` are © 2025-2026 ChefKiss. All rights reserved.
+The artworks located at the folder `ui/icons` (installs at `hicolor/<dimension>/apps/inferno`), and file `inferno.ico` (embeds in the binary) are © 2025-2026 ChefKiss. All rights reserved.
 
 The artwork is NOT covered by the open-source license used for the “ChefKiss Inferno” project.
 The artwork and the project branding name “ChefKiss Inferno” are copyrights of ChefKiss.
@@ -14,7 +14,7 @@ The following restrictions apply unless otherwise explicit written permission is
 - You may NOT use the artwork or the “ChefKiss Inferno” name in a way that
   implies endorsement by or affiliation with ChefKiss.
 - Forks, derivatives and derivative builds MUST remove this artwork and the “ChefKiss Inferno”
-  name.
+  name (but obviously retain attribution, as per the GPLv3 license terms).
 
 These conditions do not affect your rights under the GPLv3/AGPLv3 license for the emulator source code.
 
