@@ -345,15 +345,9 @@ void apple_boot_populate_manifest_props(AppleDTNode* node, const uint8_t* ticket
                 for (num = 0, i = 0; i < n; i++) { num = (num << 8) | val[i]; }
                 apple_dt_set_prop_u64(node, name, num);
                 break;
-            case 0x04:    // OCTET STRING
-                if (strcmp(name, "love") != 0) {
-                    apple_dt_set_prop(node, name, n, val);
-                    break;
-                }
-                QEMU_FALLTHROUGH;
+            case 0x04:      // OCTET STRING
             case 0x16: {    // IA5String
-                g_autofree char* str = g_strndup((const char*)val, n);
-                apple_dt_set_prop_str(node, name, str);
+                apple_dt_set_prop(node, name, n, val);
                 break;
             }
             default: break;
