@@ -701,7 +701,7 @@ static const MemoryRegionOps pmgr_unk_reg_ops = {
     .valid.min_access_size = 4,
     .valid.max_access_size = 8,
     .impl.min_access_size  = 4,
-    .impl.max_access_size  = 8,
+    .impl.max_access_size  = 4,
     .valid.unaligned       = false,
 };
 
@@ -749,7 +749,6 @@ static void pmgr_reg_write(void* opaque, hwaddr addr, uint64_t data, unsigned si
 
     if (addr >= 0x80000 && addr <= 0x8C000) {
         data = deposit64(data, 4, 4, extract64(data, 0, 4));
-        if (size == 8) { data = deposit64(data, 32 + 4, 4, extract64(data, 32, 4)); }
     }
 
     switch (addr) {
@@ -767,10 +766,7 @@ static void pmgr_reg_write(void* opaque, hwaddr addr, uint64_t data, unsigned si
         default: break;
     }
 
-    if (size == 8) { stq_le_p(t8030->pmgr_reg + addr, data); }
-    else {
-        stl_le_p(t8030->pmgr_reg + addr, data);
-    }
+    stl_le_p(t8030->pmgr_reg + addr, data);
 }
 
 static uint64_t pmgr_reg_read(void* opaque, hwaddr addr, unsigned size)
@@ -782,7 +778,7 @@ static uint64_t pmgr_reg_read(void* opaque, hwaddr addr, unsigned size)
         case 0xF0010:    // AppleT8030PMGR::commonSramCheck
             result = 0x5000;
             break;
-        default: result = size == 8 ? ldq_le_p(t8030->pmgr_reg + addr) : ldl_le_p(t8030->pmgr_reg + addr); break;
+        default: result = ldl_le_p(t8030->pmgr_reg + addr); break;
     }
 
 #if 0
@@ -802,7 +798,7 @@ static const MemoryRegionOps pmgr_reg_ops = {
     .valid.min_access_size = 4,
     .valid.max_access_size = 8,
     .impl.min_access_size  = 4,
-    .impl.max_access_size  = 8,
+    .impl.max_access_size  = 4,
     .valid.unaligned       = false,
 };
 
