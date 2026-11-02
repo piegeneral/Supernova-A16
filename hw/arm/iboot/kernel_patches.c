@@ -1117,7 +1117,6 @@ void ck_patch_txm(MachoHeader64* hdr)
         ck_patcher_range_from_ptr("TXM constants", apple_boot_get_macho_buffer(hdr), seg->vmaddr - base);
     strings->addr = base;
 
-    //   mov w0, #0x293e ; movk w0, #0x3, lsl #16   ->   mov w0, #0x3e ; nop
     static const uint8_t pattern[] = {
         0xC0, 0x27, 0x85, 0x52,    // mov w0, #0x293e
         0x60, 0x00, 0xA0, 0x72,    // movk w0, #0x3, lsl #16
