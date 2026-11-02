@@ -6,13 +6,7 @@ Cross-platform Apple ARM device emulation, based on very heavily-modified QEMU c
 > Please consider donating/tipping to help continue the project's development,
 > keeping it free and open-source.
 >
-> PayPal or credit/debit card: https://ko-fi.com/chefkiss
->
-> BTC: `bc1qgu56kptepex2csuzl5nhzc4vxuj8c6ggjzhcem`
->
-> SOL: `4PJU3iB5rimN9BNcpzduvmTnptJyedZiAd23so33SAdi`
->
-> ETH: `0x038A25849c23Bc5A736484351a8B6Ad71bC46676`
+> https://chefkiss.dev/donate/
 
 ## More info and usage
 
