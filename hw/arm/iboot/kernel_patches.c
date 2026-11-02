@@ -273,7 +273,7 @@ static void ck_kp_apfs_patches(CKPatcherRange* range, KernelPatchset patchset)
             0x00, 0x00, 0x00, 0xFC, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
         };
         QEMU_BUILD_BUG_ON(sizeof(broken_root_seal_pattern) != sizeof(broken_root_seal_mask));
-        static const uint8_t broken_root_seal_repl[] = {NOP};
+        static const uint8_t broken_root_seal_repl[] = {NOP_BYTES};
         ck_patcher_find_replace(range, "bypass broken root seal", broken_root_seal_pattern, broken_root_seal_mask,
                                 sizeof(broken_root_seal_pattern), sizeof(uint32_t), 1, broken_root_seal_repl, NULL, 4,
                                 sizeof(broken_root_seal_repl));
