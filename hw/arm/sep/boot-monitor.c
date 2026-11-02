@@ -32,6 +32,7 @@
 #include "system/hw_accel.h"
 #include "system/memory.h"
 #include "system/tcg.h"
+#include "internals.h"
 
 #define BOOT_MONITOR_REG_SIZE (0x4000)    // ?
 
@@ -147,35 +148,19 @@ static const MemoryRegionOps boot_monitor_reg_ops = {
     .valid.unaligned       = false,
 };
 
-// fully resetting the CPU doesn't work, observed list of registers from real hardware
 static void apple_sep_cpu_moni_reset_regs(CPUState* cpu, hwaddr load_addr, hwaddr pwr_dn_save)
 {
-    ARMCPU*        arm_cpu                   = container_of(cpu, ARMCPU, parent_obj);
-    AppleA13State* acpu                      = container_of(arm_cpu, AppleA13State, parent_obj);
-    CPUARMState*   env                       = &arm_cpu->env;
-    acpu->A13_CPREG_VAR_NAME(ARM64_REG_HID5) = 0x0;
-    acpu->A13_CPREG_VAR_NAME(S3_4_c15_c0_5)  = 0x0;
-    // clearing ttbr0_el1 is absolutely required for sepfw 26
-    // not clearing everything will lead to some tcg/tlb sigsegv
-    // not sure whether to only clear _el[1] or the entries of every el
-    // but let's clear all. at least "ttbr1_el[1]" seems also to be required.
-    memset(env->regs, 0, sizeof(env->regs));
-    memset(env->xregs, 0, sizeof(env->xregs));
-    memset(env->cp15.ttbr0_el, 0, sizeof(env->cp15.ttbr0_el));
-    memset(env->cp15.ttbr1_el, 0, sizeof(env->cp15.ttbr1_el));
-    memset(env->cp15.mair_el, 0, sizeof(env->cp15.mair_el));
-    memset(env->elr_el, 0, sizeof(env->elr_el));
-    // should sp_el be clear/zero before and after?
-    memset(env->sp_el, 0, sizeof(env->sp_el));
-    memset(env->cp15.esr_el, 0, sizeof(env->cp15.esr_el));
-    memset(env->banked_spsr, 0, sizeof(env->banked_spsr));
-    memset(env->cp15.tcr_el, 0, sizeof(env->cp15.tcr_el));
-    memset(env->cp15.sctlr_el, 0, sizeof(env->cp15.sctlr_el));
-    memset(&env->keys, 0, sizeof(env->keys));
+    ARMCPU*        arm_cpu = container_of(cpu, ARMCPU, parent_obj);
+    AppleA13State* acpu    = container_of(arm_cpu, AppleA13State, parent_obj);
+    CPUARMState*   env     = &arm_cpu->env;
 
+    cpu_reset(cpu);
+
+    cpu->halted                                   = 0;
+    arm_cpu->power_state                          = ARM_POWER_ON;
     acpu->A13_CPREG_VAR_NAME(SYS_ACC_PWR_DN_SAVE) = pwr_dn_save;
     env->cp15.rvbar                               = load_addr;
-    env->cp15.vbar_el[1]                          = load_addr;
+    env->cp15.cpacr_el1                           = REG_FIELD_DP64(env->cp15.cpacr_el1, CPACR_EL1, FPEN, 3);
     cpu_set_pc(cpu, load_addr);
 }
 
@@ -278,6 +263,8 @@ static void apple_sep_boot_monitor_jump_work(CPUState* cpu, run_on_cpu_data data
         tlb_flush(cpu);
     }
 #endif
+
+    cpu_synchronize_post_reset(cpu);
 
     // using qemu_irq_raise ARM_CPU_IRQ here will cause a7iop atomic sigsegv
 }
