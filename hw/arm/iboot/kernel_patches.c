@@ -265,12 +265,12 @@ static void ck_kp_apfs_patches(CKPatcherRange* range, KernelPatchset patchset)
 
         // Bypass "root volume seal is broken"
         static const uint8_t broken_root_seal_pattern[] = {
-            0x00, 0x00, 0x00, 0x97,    // bl sub_...
+            0x00, 0x00, 0x00, 0x94,    // bl sub_...
             0x00, 0x00, 0x70, 0x37,    // tbnz w0, #0xe, 0x...
             0x20, 0x00, 0x80, 0x52,    // mov w0, #0x1
         };
         static const uint8_t broken_root_seal_mask[] = {
-            0x00, 0x00, 0x00, 0xFF, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+            0x00, 0x00, 0x00, 0xFC, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
         };
         QEMU_BUILD_BUG_ON(sizeof(broken_root_seal_pattern) != sizeof(broken_root_seal_mask));
         static const uint8_t broken_root_seal_repl[] = {NOP};
@@ -693,12 +693,16 @@ static void ck_kp_img4_patches(CKPatcherRange* range)
 {
     // in Img4DecodePerformTrustEvaluationWithCallbacksInternal
     static const uint8_t pattern[] = {
-        0x21,
+        0x01,
         0x09,
         0x43,
         0xB2,    // orr x1, x9, #0xe000000000000000
     };
-    ck_patcher_find_callback(range, "allow unsigned firmware in img4_firmware_evaluate", pattern, NULL, sizeof(pattern),
+    static const uint8_t mask[] = {
+        0xDF, 0xFF, 0xFF, 0xFF,
+    };
+    QEMU_BUILD_BUG_ON(sizeof(pattern) != sizeof(mask));
+    ck_patcher_find_callback(range, "allow unsigned firmware in img4_firmware_evaluate", pattern, mask, sizeof(pattern),
                              sizeof(uint32_t), 1, ck_kp_img4_callback);
 }
 
