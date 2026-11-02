@@ -473,9 +473,7 @@ static void t8030_update_device_tree(MachineState* machine, AppleDTNode* root)
         apple_dt_set_prop_u64(child, "memory-frequency", 24000000);
         apple_dt_set_prop_u64(child, "bus-frequency", 24000000);
         apple_dt_set_prop_u64(child, "clock-frequency", 24000000);
-        apple_dt_del_prop_named(child, "reg-private");
         apple_dt_del_prop_named(child, "cpu-uttdbg-reg");
-        apple_dt_del_prop_named(child, "coresight-reg");
     }
 
     node = apple_dt_get_node(root, "arm-io/wdt");
@@ -1083,6 +1081,7 @@ static void t8030_init(MachineState* machine)
     AppleDARTState*         dart;
     uint32_t                i;
     uint32_t                cluster_id;
+    uint32_t                local_i;
     char                    name[64];
     I2CSlave*               i2cs;
     DeviceState*            host;
@@ -1168,14 +1167,17 @@ static void t8030_init(MachineState* machine)
 
     for (i = 0; i < t8030_real_cpu_count(t8030); ++i) {
         snprintf(name, sizeof(name), "cpu%d", i);
-        cluster_id     = i > 3;
-        t8030->cpus[i] = apple_a13_create(name, i, i - (cluster_id == 0 ? 0 : 4) | (cluster_id << 8), cluster_id,
-                                          cluster_id == 0 ? 'E' : 'P');
+        cluster_id = i > 3;
+        local_i    = i - (cluster_id == 0 ? 0 : 4);
+        t8030->cpus[i] =
+            apple_a13_create(name, i, local_i | (cluster_id << 8), cluster_id, cluster_id == 0 ? 'E' : 'P');
 
         object_property_add_child(OBJECT(&t8030->clusters[cluster_id]), DEVICE(t8030->cpus[i])->id,
                                   OBJECT(t8030->cpus[i]));
         qdev_realize(DEVICE(t8030->cpus[i]), NULL, &error_fatal);
         if (hwaccel_enabled()) { apple_virt_manage_cpu(CPU(t8030->cpus[i])); }
+        create_unimplemented_device(g_strdup_printf("%s-coresight", name),
+                                    0x210010000 + (0x1000000 * cluster_id) + (0x100000 * local_i), 0x40000);
     }
 
     for (i = 0; i < A13_MAX_CLUSTER; ++i) { qdev_realize(DEVICE(&t8030->clusters[i]), NULL, &error_fatal); }
