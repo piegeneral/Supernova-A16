@@ -693,12 +693,17 @@ static void ck_kp_img4_patches(CKPatcherRange* range)
 {
     // in Img4DecodePerformTrustEvaluationWithCallbacksInternal
     static const uint8_t pattern[] = {
-        0x01, 0x09, 0x43, 0xB2    // orr x1, x9/x8, #0xe000000000000000
+        0x21, 0x09, 0x43, 0xB2    // orr x1, x9, #0xe000000000000000
     };
-    static const uint8_t mask[] = {0xDF, 0xFF, 0xFF, 0xFF};
-    QEMU_BUILD_BUG_ON(sizeof(pattern) != sizeof(mask));
-    ck_patcher_find_callback(range, "allow unsigned firmware in img4_firmware_evaluate", pattern, mask, sizeof(pattern),
-                             sizeof(uint32_t), 1, ck_kp_img4_callback);
+    if (!ck_patcher_find_callback(range, "allow unsigned firmware in img4_firmware_evaluate", pattern, NULL,
+                                  sizeof(pattern), sizeof(uint32_t), 1, ck_kp_img4_callback))
+    {
+        static const uint8_t pattern_alt[] = {
+            0x01, 0x09, 0x43, 0xB2    // orr x1, x8, #0xe000000000000000
+        };
+        ck_patcher_find_callback(range, "allow unsigned firmware in img4_firmware_evaluate (alt)", pattern_alt, NULL,
+                                 sizeof(pattern_alt), sizeof(uint32_t), 1, ck_kp_img4_callback);
+    }
 }
 
 static vaddr ck_kp_find_cstring(CKPatcherRange* range, const char* sub)
