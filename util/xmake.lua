@@ -7,7 +7,7 @@ target("qemuutil")
 		add_files("aio-win32.c", "event_notifier-win32.c", "oslib-win32.c", "qemu-thread-win32.c")
 	else
 		add_files("aio-posix.c", "fdmon-poll.c", "compatfd.c", "event_notifier-posix.c", "oslib-posix.c",
-			"qemu-thread-posix.c", "memfd.c", "drm.c")
+			"qemu-thread-posix.c", "memfd.c")
 		if has_config("__CONFIG_EPOLL_CREATE1") then
 			add_files("fdmon-epoll.c")
 		end
