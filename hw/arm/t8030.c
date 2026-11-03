@@ -1783,9 +1783,11 @@ static void t8030_class_init(ObjectClass* klass, const void* data)
     oprop = object_class_property_add(klass, "disp-width", "uint32", t8030_get_disp_width, t8030_set_disp_width, NULL,
                                       NULL);
     object_property_set_default_uint(oprop, 828);
+    object_class_property_set_description(klass, "disp-width", "Display Width");
     oprop = object_class_property_add(klass, "disp-height", "uint32", t8030_get_disp_height, t8030_set_disp_height,
                                       NULL, NULL);
     object_property_set_default_uint(oprop, 1792);
+    object_class_property_set_description(klass, "disp-height", "Display Height");
 }
 
 static const TypeInfo t8030_info = {
