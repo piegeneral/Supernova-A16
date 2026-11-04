@@ -33,8 +33,7 @@ OBJECT_DECLARE_SIMPLE_TYPE(AppleSPMIState, APPLE_SPMI)
 struct AppleSPMIState
 {
     SysBusDevice parent_obj;
-    MemoryRegion container;
-    MemoryRegion iomems[4];
+    MemoryRegion iomem;
     SPMIBus*     bus;
     qemu_irq     irq;
     qemu_irq     resp_irq;

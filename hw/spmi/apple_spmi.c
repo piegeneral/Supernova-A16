@@ -159,7 +159,7 @@ static void apple_spmi_update_queues_status(AppleSPMIState* s)
     }
 }
 
-static void apple_spmi_queue_reg_write(void* opaque, hwaddr addr, uint64_t data, unsigned size)
+static void apple_spmi_queue_reg_write(void* opaque, hwaddr addr, uint32_t data)
 {
     AppleSPMIState* s     = opaque;
     uint32_t        value = data;
@@ -239,7 +239,7 @@ static void apple_spmi_queue_reg_write(void* opaque, hwaddr addr, uint64_t data,
     if (iflg) { apple_spmi_update_irq(s); }
 }
 
-static uint64_t apple_spmi_queue_reg_read(void* opaque, hwaddr addr, unsigned size)
+static uint32_t apple_spmi_queue_reg_read(void* opaque, hwaddr addr)
 {
     AppleSPMIState* s     = opaque;
     bool            qflg  = false;
@@ -278,18 +278,7 @@ static uint64_t apple_spmi_queue_reg_read(void* opaque, hwaddr addr, unsigned si
     return value;
 }
 
-static const MemoryRegionOps apple_spmi_queue_reg_ops = {
-    .write                 = apple_spmi_queue_reg_write,
-    .read                  = apple_spmi_queue_reg_read,
-    .endianness            = DEVICE_LITTLE_ENDIAN,
-    .impl.min_access_size  = 4,
-    .impl.max_access_size  = 4,
-    .valid.min_access_size = 4,
-    .valid.max_access_size = 4,
-    .valid.unaligned       = false,
-};
-
-static uint64_t apple_spmi_control_read(void* opaque, hwaddr addr, unsigned size)
+static uint32_t apple_spmi_control_read(void* opaque, hwaddr addr)
 {
     AppleSPMIState* s     = opaque;
     bool            qflg  = false;
@@ -309,7 +298,7 @@ static uint64_t apple_spmi_control_read(void* opaque, hwaddr addr, unsigned size
     return value;
 }
 
-static void apple_spmi_control_write(void* opaque, hwaddr addr, uint64_t data, unsigned size)
+static void apple_spmi_control_write(void* opaque, hwaddr addr, uint32_t data)
 {
     AppleSPMIState* s     = opaque;
     uint32_t        value = data;
@@ -338,17 +327,7 @@ static void apple_spmi_control_write(void* opaque, hwaddr addr, uint64_t data, u
     if (iflg) { apple_spmi_update_irq(s); }
 }
 
-static const MemoryRegionOps apple_spmi_control_ops = {
-    .read                  = apple_spmi_control_read,
-    .write                 = apple_spmi_control_write,
-    .impl.min_access_size  = 4,
-    .impl.max_access_size  = 4,
-    .valid.min_access_size = 4,
-    .valid.max_access_size = 4,
-    .endianness            = DEVICE_LITTLE_ENDIAN,
-};
-
-static uint64_t apple_spmi_fault_read(void* opaque, hwaddr addr, unsigned size)
+static uint32_t apple_spmi_fault_reg_read(void* opaque, hwaddr addr)
 {
     AppleSPMIState* s     = opaque;
     bool            qflg  = false;
@@ -373,7 +352,7 @@ static uint64_t apple_spmi_fault_read(void* opaque, hwaddr addr, unsigned size)
     return value;
 }
 
-static void apple_spmi_fault_write(void* opaque, hwaddr addr, uint64_t data, unsigned size)
+static void apple_spmi_fault_reg_write(void* opaque, hwaddr addr, uint32_t data)
 {
     AppleSPMIState* s     = opaque;
     uint32_t        value = data;
@@ -394,9 +373,52 @@ static void apple_spmi_fault_write(void* opaque, hwaddr addr, uint64_t data, uns
     if (iflg) { apple_spmi_update_irq(s); }
 }
 
-static const MemoryRegionOps apple_spmi_fault_ops = {
-    .read                  = apple_spmi_fault_read,
-    .write                 = apple_spmi_fault_write,
+static void apple_spmi_reg_write(void* opaque, hwaddr addr, uint64_t data, unsigned size)
+{
+    AppleSPMIState* s = opaque;
+
+    if (addr >= SPMI_QUEUE_REGS_START && (addr - SPMI_QUEUE_REGS_START) < sizeof(s->queue_reg)) {
+        apple_spmi_queue_reg_write(opaque, addr - SPMI_QUEUE_REGS_START, data);
+    }
+    else if (addr >= SPMI_FAULT_REGS_START && (addr - SPMI_FAULT_REGS_START) < sizeof(s->fault_reg)) {
+        apple_spmi_fault_reg_write(opaque, addr - SPMI_FAULT_REGS_START, data);
+    }
+    else if (addr >= SPMI_FAULT_COUNTER_REGS_START
+             && (addr - SPMI_FAULT_COUNTER_REGS_START) < sizeof(s->fault_counter_reg))
+    {
+        stl_le_p(&s->fault_counter_reg[(addr - SPMI_FAULT_COUNTER_REGS_START) / 4], data);
+    }
+    else if (addr >= SPMI_CONTROL_REGS_START && (addr - SPMI_CONTROL_REGS_START) < sizeof(s->control_reg)) {
+        apple_spmi_control_write(opaque, addr - SPMI_CONTROL_REGS_START, data);
+    }
+}
+
+static uint64_t apple_spmi_reg_read(void* opaque, hwaddr addr, unsigned size)
+{
+    AppleSPMIState* s = opaque;
+
+    if (addr >= SPMI_QUEUE_REGS_START && (addr - SPMI_QUEUE_REGS_START) < sizeof(s->queue_reg)) {
+        return apple_spmi_queue_reg_read(opaque, addr - SPMI_QUEUE_REGS_START);
+    }
+    else if (addr >= SPMI_FAULT_REGS_START && (addr - SPMI_FAULT_REGS_START) < sizeof(s->fault_reg)) {
+        return apple_spmi_fault_reg_read(opaque, addr - SPMI_FAULT_REGS_START);
+    }
+    else if (addr >= SPMI_FAULT_COUNTER_REGS_START
+             && (addr - SPMI_FAULT_COUNTER_REGS_START) < sizeof(s->fault_counter_reg))
+    {
+        return ldl_le_p(&s->fault_counter_reg[(addr - SPMI_FAULT_COUNTER_REGS_START) / 4]);
+    }
+    else if (addr >= SPMI_CONTROL_REGS_START && (addr - SPMI_CONTROL_REGS_START) < sizeof(s->control_reg)) {
+        return apple_spmi_control_read(opaque, addr - SPMI_CONTROL_REGS_START);
+    }
+    else {
+        return 0;
+    }
+}
+
+static const MemoryRegionOps apple_spmi_reg_ops = {
+    .read                  = apple_spmi_reg_read,
+    .write                 = apple_spmi_reg_write,
     .impl.min_access_size  = 4,
     .impl.max_access_size  = 4,
     .valid.min_access_size = 4,
@@ -448,25 +470,8 @@ static void apple_spmi_init(Object* obj)
 
     fifo32_create(&s->resp_fifo, SPMI_QUEUE_DEPTH);
 
-    memory_region_init_io(&s->iomems[0], obj, &apple_spmi_queue_reg_ops, s, TYPE_APPLE_SPMI ".queue_reg",
-                          sizeof(s->queue_reg));
-
-    memory_region_init_io(&s->iomems[1], obj, &apple_spmi_fault_ops, s, TYPE_APPLE_SPMI ".fault_reg",
-                          sizeof(s->fault_reg));
-
-    memory_region_init_ram_device_ptr(&s->iomems[2], obj, TYPE_APPLE_SPMI ".fault_counter_reg",
-                                      sizeof(s->fault_counter_reg), s->fault_counter_reg);
-
-    memory_region_init_io(&s->iomems[3], obj, &apple_spmi_control_ops, s, TYPE_APPLE_SPMI ".control_reg",
-                          sizeof(s->control_reg));
-
-    memory_region_init(&s->container, obj, TYPE_APPLE_SPMI ".reg", APPLE_SPMI_MMIO_SIZE);
-
-    memory_region_add_subregion(&s->container, SPMI_QUEUE_REGS_START, &s->iomems[0]);
-    memory_region_add_subregion(&s->container, SPMI_FAULT_REGS_START, &s->iomems[1]);
-    memory_region_add_subregion(&s->container, SPMI_FAULT_COUNTER_REGS_START, &s->iomems[2]);
-    memory_region_add_subregion(&s->container, SPMI_CONTROL_REGS_START, &s->iomems[3]);
-    sysbus_init_mmio(sbd, &s->container);
+    memory_region_init_io(&s->iomem, obj, &apple_spmi_reg_ops, s, TYPE_APPLE_SPMI ".reg", APPLE_SPMI_MMIO_SIZE);
+    sysbus_init_mmio(sbd, &s->iomem);
 
     sysbus_init_irq(sbd, &s->irq);
 
