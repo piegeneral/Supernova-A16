@@ -501,6 +501,12 @@ static uint16_t get_ucs(wchar_t wch, iconv_t conv)
     return uch;
 }
 
+#ifdef __ANDROID__
+    #define CURSES_UCS2_CODESET "UCS-2LE"
+#else
+    #define CURSES_UCS2_CODESET "UCS-2"
+#endif
+
 /*
  * Setup mapping for vga to curses line graphics.
  */
@@ -521,13 +527,13 @@ static void font_setup(void)
                                                       0x25ba, 0x25c4, 0x2195, 0x203c, 0x00b6, 0x00a7, 0x25ac, 0x21a8,
                                                       0x2191, 0x2193, 0x2192, 0x2190, 0x221f, 0x2194, 0x25b2, 0x25bc};
 
-    ucs2_to_nativecharset = iconv_open(local_codeset, "UCS-2");
+    ucs2_to_nativecharset = iconv_open(local_codeset, CURSES_UCS2_CODESET);
     if (ucs2_to_nativecharset == (iconv_t)-1) {
         fprintf(stderr, "Could not convert font glyphs from UCS-2: '%s'\n", strerror(errno));
         exit(1);
     }
 
-    nativecharset_to_ucs2 = iconv_open("UCS-2", local_codeset);
+    nativecharset_to_ucs2 = iconv_open(CURSES_UCS2_CODESET, local_codeset);
     if (nativecharset_to_ucs2 == (iconv_t)-1) {
         iconv_close(ucs2_to_nativecharset);
         fprintf(stderr, "Could not convert font glyphs to UCS-2: '%s'\n", strerror(errno));

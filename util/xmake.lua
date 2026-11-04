@@ -32,6 +32,10 @@ target("qemuutil")
 		"qemu-coroutine-sleep.c", "qemu-co-shared-resource.c", "qemu-co-timeout.c", "readline.c", "timed-average.c",
 		"yank.c")
 	add_files("coroutine-" .. inferno_coroutine_backend .. ".c")
+	if inferno_android and inferno_cpu == "aarch64" then
+		add_files("setjmp-aarch64/setjmp.S")
+		add_includedirs("setjmp-aarch64")
+	end
 	if has_config("__CONFIG_INOTIFY1") then
 		add_files("filemonitor-inotify.c")
 	else

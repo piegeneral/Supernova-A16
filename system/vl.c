@@ -108,6 +108,45 @@
 #include "qemu/guest-random.h"
 #include "qemu/keyval.h"
 
+#if defined(__ANDROID__) && defined(__aarch64__)
+    #include <android/api-level.h>
+    #include <dlfcn.h>
+    #include <malloc.h>
+
+enum
+{
+    ANDROID_API_LEVEL_WITH_MALLOPT_TAGGING = 31,
+    ANDROID_MALLOPT_OP_SET_HEAP_TAGGING    = 8,
+    ANDROID_HEAP_TAGGING_NONE              = 0,
+};
+
+typedef int (*MalloptFn)(int option, int value);
+typedef bool (*AndroidMalloptFn)(int opcode, void* arg, size_t arg_size);
+
+static void disable_android_heap_tagging(void)
+{
+    void* libc = dlopen("libc.so", RTLD_LAZY);
+
+    if (!libc) { return; }
+
+    if (android_get_device_api_level() >= ANDROID_API_LEVEL_WITH_MALLOPT_TAGGING) {
+        MalloptFn mallopt_fn = (MalloptFn)dlsym(libc, "mallopt");
+
+        if (mallopt_fn) { mallopt_fn(M_BIONIC_SET_HEAP_TAGGING_LEVEL, ANDROID_HEAP_TAGGING_NONE); }
+    }
+    else {
+        AndroidMalloptFn android_mallopt_fn = (AndroidMalloptFn)dlsym(libc, "android_mallopt");
+        int              level              = ANDROID_HEAP_TAGGING_NONE;
+
+        if (android_mallopt_fn) { android_mallopt_fn(ANDROID_MALLOPT_OP_SET_HEAP_TAGGING, &level, sizeof(level)); }
+    }
+
+    dlclose(libc);
+}
+#else
+static void disable_android_heap_tagging(void) {}
+#endif
+
 typedef struct BlockdevOptionsQueueEntry
 {
     BlockdevOptions* bdo;
@@ -1883,6 +1922,8 @@ void qemu_init(int argc, char** argv)
     const char*   optarg;
     MachineClass* machine_class;
     bool          userconfig = true;
+
+    disable_android_heap_tagging();
 
     qemu_add_opts(&qemu_drive_opts);
     qemu_add_drive_opts(&qemu_legacy_drive_opts);

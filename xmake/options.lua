@@ -66,6 +66,12 @@ option("coroutine_backend")
 	set_description("Coroutine backend")
 option_end()
 
+option("host_prefix")
+	set_default("auto")
+	set_showmenu(true)
+	set_description("Filesystem prefix for host paths such as /tmp and /bin/sh (auto: $PREFIX on Termux, empty elsewhere)")
+option_end()
+
 option("x86_version")
 	set_default("1")
 	set_showmenu(true)

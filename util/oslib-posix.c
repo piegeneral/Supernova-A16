@@ -61,6 +61,47 @@
 #include "qemu/memalign.h"
 #include "qemu/mmap-alloc.h"
 
+#ifdef __ANDROID__
+static bool android_shm_path(const char* name, char* path, size_t size)
+{
+    int length;
+
+    while (name[0] == '/') { name++; }
+
+    if (name[0] == '\0') {
+        errno = EINVAL;
+        return false;
+    }
+
+    length = g_snprintf(path, size, QEMU_HOST_PREFIX "/tmp/%s", name);
+
+    if (length < 0 || (size_t)length >= size) {
+        errno = ENAMETOOLONG;
+        return false;
+    }
+
+    return true;
+}
+
+static int shm_open(const char* name, int oflag, mode_t mode)
+{
+    char path[PATH_MAX];
+
+    if (!android_shm_path(name, path, sizeof(path))) { return -1; }
+
+    return open(path, oflag | O_CLOEXEC, mode);
+}
+
+static int shm_unlink(const char* name)
+{
+    char path[PATH_MAX];
+
+    if (!android_shm_path(name, path, sizeof(path))) { return -1; }
+
+    return unlink(path);
+}
+#endif
+
 #define MAX_MEM_PREALLOC_THREAD_COUNT 16
 
 struct MemsetThread;

@@ -85,6 +85,19 @@ if inferno_cpu == "x86" or inferno_cpu == "x86_64" then
 	end
 end
 
+inferno_termux = os.getenv("TERMUX_VERSION") ~= nil
+inferno_android = is_plat("android") or inferno_termux
+if inferno_termux then
+	set_toolset("cxx", "$(projectdir)/scripts/termux/clang++")
+end
+inferno_host_prefix = get_config("host_prefix")
+if inferno_host_prefix == nil or inferno_host_prefix == "auto" then
+	inferno_host_prefix = os.getenv("TERMUX_VERSION") and os.getenv("PREFIX") or ""
+end
+if inferno_host_prefix ~= "" then
+	add_defines('QEMU_HOST_PREFIX="' .. inferno_host_prefix .. '"')
+end
+
 add_defines("_GNU_SOURCE", "_FILE_OFFSET_BITS=64", "_LARGEFILE_SOURCE")
 add_cxflags("-fno-strict-aliasing", "-fno-common", "-fwrapv", {force = true})
 add_mxflags("-fno-strict-aliasing", "-fno-common", "-fwrapv", "-fno-objc-arc", {force = true})

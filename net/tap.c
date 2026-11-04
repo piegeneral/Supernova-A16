@@ -479,7 +479,7 @@ static int net_bridge_run_helper(const char* helper, const char* bridge, Error**
             *parg++ = helper_cmd;
             *parg++ = NULL;
 
-            execv("/bin/sh", args);
+            execv(QEMU_HOST_PREFIX "/bin/sh", args);
             g_free(helper_cmd);
         }
         else {

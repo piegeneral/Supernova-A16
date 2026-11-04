@@ -52,6 +52,16 @@
 
 #include "qemu/compiler.h"
 
+#ifndef QEMU_HOST_PREFIX
+    #define QEMU_HOST_PREFIX ""
+#endif
+
+#ifdef __ANDROID__
+    #define QEMU_HOST_DISK_TMPDIR QEMU_HOST_PREFIX "/tmp"
+#else
+    #define QEMU_HOST_DISK_TMPDIR "/var/tmp"
+#endif
+
 /* Older versions of C++ don't get definitions of various macros from
  * stdlib.h unless we define these macros before first inclusion of
  * that system header.
