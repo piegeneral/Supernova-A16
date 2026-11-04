@@ -97,6 +97,9 @@ end
 if inferno_host_prefix ~= "" then
 	add_defines('QEMU_HOST_PREFIX="' .. inferno_host_prefix .. '"')
 end
+if inferno_android and inferno_cpu == "aarch64" then
+	add_defines("sigsetjmp=inferno_sigsetjmp", "siglongjmp=inferno_siglongjmp")
+end
 
 add_defines("_GNU_SOURCE", "_FILE_OFFSET_BITS=64", "_LARGEFILE_SOURCE")
 add_cxflags("-fno-strict-aliasing", "-fno-common", "-fwrapv", {force = true})
