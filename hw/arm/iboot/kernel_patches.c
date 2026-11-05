@@ -869,8 +869,22 @@ static void ck_kp_pmap_cs_enforce_patch(CKPatcherRange* range)
                 0x00, 0x00, 0x00, 0xFC, 0x1F, 0x00, 0x00, 0xFF, 0xE0, 0xFF, 0xE0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
             };
             QEMU_BUILD_BUG_ON(sizeof(alt2) != sizeof(mask_alt2));
-            ck_patcher_find_replace(range, "bypass pmap_cs_enforce (alt 2)", alt2, mask_alt2, sizeof(alt2),
-                                    sizeof(uint32_t), 1, repl, NULL, 0, sizeof(repl));
+            if (!ck_patcher_find_replace(range, "bypass pmap_cs_enforce (alt 2)", alt2, mask_alt2, sizeof(alt2),
+                                         sizeof(uint32_t), 1, repl, NULL, 0, sizeof(repl)))
+            {
+                static const uint8_t alt3[] = {
+                    0x00, 0x00, 0x00, 0x94,    // bl #?
+                    0x00, 0x00, 0x00, 0x90,    // adrp x?, #?
+                    0x00, 0x00, 0x00, 0x35,    // cbnz w0, #?
+                    0x88, 0x63, 0x80, 0x92,    // mov x8, #0xfffffffffffffce3
+                };
+                static const uint8_t mask_alt3[] = {
+                    0x00, 0x00, 0x00, 0xFC, 0x00, 0x00, 0x00, 0x9F, 0x1F, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+                };
+                QEMU_BUILD_BUG_ON(sizeof(alt3) != sizeof(mask_alt3));
+                ck_patcher_find_replace(range, "bypass pmap_cs_enforce (alt 3)", alt3, mask_alt3, sizeof(alt3),
+                                        sizeof(uint32_t), 1, repl, NULL, 0, sizeof(repl));
+            }
         }
     }
 }
