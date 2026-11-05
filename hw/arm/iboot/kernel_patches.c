@@ -689,6 +689,14 @@ static bool ck_kp_img4_callback(void* ctx, uint8_t* buffer)
     return true;
 }
 
+static bool ck_kp_img4_callbacks_callback(void* ctx, uint8_t* buffer)
+{
+    // ldr x8, [x21, #0x10]; Img4DecodeInit also has the `orr`, but not this.
+    if (ck_patcher_find_prev_insn(buffer - sizeof(uint32_t), 3, 0xF9400AA8, 0xFFFFFFFF, 0) == NULL) { return false; }
+
+    return ck_kp_img4_callback(ctx, buffer);
+}
+
 static void ck_kp_img4_patches(CKPatcherRange* range)
 {
     // in Img4DecodePerformTrustEvaluationWithCallbacksInternal
@@ -696,8 +704,9 @@ static void ck_kp_img4_patches(CKPatcherRange* range)
         0x21, 0x09, 0x43, 0xB2    // orr x1, x9, #0xe000000000000000
     };
     if (!ck_patcher_find_callback(range, "allow unsigned firmware in img4_firmware_evaluate", pattern, NULL,
-                                  sizeof(pattern), sizeof(uint32_t), 1, ck_kp_img4_callback))
+                                  sizeof(pattern), sizeof(uint32_t), 1, ck_kp_img4_callbacks_callback))
     {
+        // iOS 13.0
         static const uint8_t pattern_alt[] = {
             0x01, 0x09, 0x43, 0xB2    // orr x1, x8, #0xe000000000000000
         };
