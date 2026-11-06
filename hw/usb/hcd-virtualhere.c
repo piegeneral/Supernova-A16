@@ -966,11 +966,13 @@ static void coroutine_fn vh_conn_dispatch(USBVirtualHereConn* conn, const uint8_
             break;
         }
         case VIRTUALHERE_MSG_DEVICE_RESET: {
-            uint8_t status[4] = {0};
+            USBDevice* dev = usb_uplink_active(&conn->s->usb);
+            uint8_t    status[4];
 
-            {
+            stl_le_p(status, dev != NULL ? 0 : -ENODEV);
+            if (dev != NULL) {
                 BQL_LOCK_GUARD();
-                usb_device_reset(usb_uplink_active(&conn->s->usb));
+                usb_device_reset(dev);
             }
             vh_conn_send_msg(conn, VIRTUALHERE_MSG_DEVICE_RESET_ACK, msg, status, sizeof(status));
             break;
