@@ -550,6 +550,58 @@ static bool coroutine_fn vh_handle_ctrl_submit(USBVirtualHereConn* conn, const u
     return true;
 }
 
+static void coroutine_fn vh_send_clear_halt_ack_co(USBVirtualHerePacket* pkt)
+{
+    g_autofree VHClearHaltAck* ack = vh_msg_new_reply(sizeof(*ack), VIRTUALHERE_MSG_CLEAR_HALT_ACK, pkt->hdr);
+
+    ack->status = cpu_to_le32(pkt->out_status);
+
+    vh_send_ack(pkt, ack, sizeof(*ack));
+}
+
+static void coroutine_fn vh_clear_halt_co(void* opaque)
+{
+    USBVirtualHerePacket* pkt = opaque;
+    USBVirtualHereState*  s   = pkt->conn->s;
+    int32_t               status;
+
+    WITH_QEMU_LOCK_GUARD(&s->usb.ctrl_lock)
+    {
+        status = usb_uplink_control(usb_uplink_active(&s->usb), USB_DIR_OUT | USB_RECIP_ENDPOINT, USB_REQ_CLEAR_FEATURE,
+                                    0, pkt->ep_addr, 0, NULL, NULL, false);
+    }
+
+    VIRTUALHERE_TRACE("%s: ep 0x%02x -> status=%d\n", __func__, pkt->ep_addr, status);
+
+    pkt->out_status = usb_uplink_status_to_errno(status);
+    vh_send_clear_halt_ack_co(pkt);
+}
+
+static bool coroutine_fn vh_handle_clear_halt(USBVirtualHereConn* conn, const uint8_t* msg, uint32_t len)
+{
+    const VHClearHalt*    req = (const VHClearHalt*)msg;
+    USBVirtualHerePacket* pkt;
+
+    if (len < sizeof(*req)) {
+        VIRTUALHERE_DPRINTF("%s: short clear-halt (%u bytes)\n", __func__, len);
+        return true;
+    }
+
+    pkt = vh_packet_new(conn);
+    memcpy(pkt->hdr, msg, VIRTUALHERE_HDR_LEN);
+    pkt->ep_addr = le32_to_cpu(req->endpoint);
+
+    if (usb_uplink_active(&conn->s->usb) == NULL) {
+        pkt->out_status = -ENODEV;
+        vh_send_clear_halt_ack_co(pkt);
+        return true;
+    }
+
+    qemu_coroutine_enter(qemu_coroutine_create(vh_clear_halt_co, pkt));
+
+    return true;
+}
+
 static void coroutine_fn vh_bulk_submit_co(void* opaque)
 {
     USBVirtualHerePacket* pkt = opaque;
@@ -831,6 +883,7 @@ static void coroutine_fn vh_conn_dispatch(USBVirtualHereConn* conn, const uint8_
         }
         case VIRTUALHERE_MSG_CTRL_SUBMIT: vh_handle_ctrl_submit(conn, msg, len); break;
         case VIRTUALHERE_MSG_BULK_SUBMIT: vh_handle_bulk_submit(conn, msg, len); break;
+        case VIRTUALHERE_MSG_CLEAR_HALT : vh_handle_clear_halt(conn, msg, len); break;
         default:
             VIRTUALHERE_DPRINTF("%s: unhandled message type 0x%02x len %u\n", __func__, msg[0], len);
             vh_debug_hexdump(msg, len);

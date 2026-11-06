@@ -65,6 +65,7 @@ enum
     VIRTUALHERE_MSG_BULK_ACK            = 0x13,
     VIRTUALHERE_MSG_DEVICE_INIT_ACK     = 0x17,
     VIRTUALHERE_MSG_SERVER_NOTICE       = 0x18,
+    VIRTUALHERE_MSG_CLEAR_HALT_ACK      = 0x1B,
     VIRTUALHERE_MSG_DEVICE_DESC         = 0x27,
     VIRTUALHERE_MSG_BIND_RESULT         = 0x2C,
     VIRTUALHERE_MSG_SERVER_TEXT         = 0x2D, /* C string at +0x41 */
@@ -137,6 +138,18 @@ typedef struct QEMU_PACKED VHBulkAck
     int32_t  status; /* <0 -> errno */
     uint8_t  data[];
 } VHBulkAck;
+
+typedef struct QEMU_PACKED VHClearHalt
+{
+    VHHeader header;
+    uint32_t endpoint; /* wIndex of the CLEAR_FEATURE(ENDPOINT_HALT) */
+} VHClearHalt;
+
+typedef struct QEMU_PACKED VHClearHaltAck
+{
+    VHHeader header;
+    int32_t  status; /* 0 or -errno */
+} VHClearHaltAck;
 
 typedef struct QEMU_PACKED VHClientHello
 {
@@ -238,6 +251,11 @@ QEMU_BUILD_BUG_ON(offsetof(VHBulkSubmit, data) != 0x2E);
 
 QEMU_BUILD_BUG_ON(offsetof(VHBulkAck, status) != 0x21);
 QEMU_BUILD_BUG_ON(offsetof(VHBulkAck, data) != 0x25);
+
+QEMU_BUILD_BUG_ON(offsetof(VHClearHalt, endpoint) != 0x21);
+QEMU_BUILD_BUG_ON(sizeof(VHClearHalt) != 0x25);
+QEMU_BUILD_BUG_ON(offsetof(VHClearHaltAck, status) != 0x21);
+QEMU_BUILD_BUG_ON(sizeof(VHClearHaltAck) != 0x25);
 
 QEMU_BUILD_BUG_ON(offsetof(VHClientHello, user) != 0x21);
 QEMU_BUILD_BUG_ON(offsetof(VHClientHello, host) != 0x61);
