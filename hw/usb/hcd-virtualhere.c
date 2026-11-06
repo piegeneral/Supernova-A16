@@ -550,56 +550,163 @@ static bool coroutine_fn vh_handle_ctrl_submit(USBVirtualHereConn* conn, const u
     return true;
 }
 
-static void coroutine_fn vh_send_clear_halt_ack_co(USBVirtualHerePacket* pkt)
+static void coroutine_fn vh_send_status_ack_co(USBVirtualHerePacket* pkt, uint8_t type)
 {
-    g_autofree VHClearHaltAck* ack = vh_msg_new_reply(sizeof(*ack), VIRTUALHERE_MSG_CLEAR_HALT_ACK, pkt->hdr);
+    g_autofree VHStatusAck* ack = vh_msg_new_reply(sizeof(*ack), type, pkt->hdr);
 
     ack->status = cpu_to_le32(pkt->out_status);
 
     vh_send_ack(pkt, ack, sizeof(*ack));
 }
 
-static void coroutine_fn vh_clear_halt_co(void* opaque)
+static void vh_packet_cancelled(USBUplinkPacket* p)
 {
-    USBVirtualHerePacket* pkt = opaque;
-    USBVirtualHereState*  s   = pkt->conn->s;
-    int32_t               status;
+    USBVirtualHerePacket* pkt = container_of(p, USBVirtualHerePacket, base);
 
-    WITH_QEMU_LOCK_GUARD(&s->usb.ctrl_lock)
-    {
-        status = usb_uplink_control(usb_uplink_active(&s->usb), USB_DIR_OUT | USB_RECIP_ENDPOINT, USB_REQ_CLEAR_FEATURE,
-                                    0, pkt->ep_addr, 0, NULL, NULL, false);
-    }
+    pkt->out_status = -ENOENT;
 
-    VIRTUALHERE_TRACE("%s: ep 0x%02x -> status=%d\n", __func__, pkt->ep_addr, status);
-
-    pkt->out_status = usb_uplink_status_to_errno(status);
-    vh_send_clear_halt_ack_co(pkt);
+    vh_co_enter(pkt->conn->s, qemu_coroutine_create(vh_send_bulk_ack_co, pkt));
 }
 
-static bool coroutine_fn vh_handle_clear_halt(USBVirtualHereConn* conn, const uint8_t* msg, uint32_t len)
+static int32_t coroutine_fn vh_clear_halt(USBVirtualHereState* s, uint8_t ep_addr)
 {
-    const VHClearHalt*    req = (const VHClearHalt*)msg;
-    USBVirtualHerePacket* pkt;
+    QEMU_LOCK_GUARD(&s->usb.ctrl_lock);
+
+    return usb_uplink_control(usb_uplink_active(&s->usb), USB_DIR_OUT | USB_RECIP_ENDPOINT, USB_REQ_CLEAR_FEATURE, 0,
+                              ep_addr, 0, NULL, NULL, false);
+}
+
+static uint8_t vh_endpoint_ack_type(uint8_t type)
+{
+    switch (type) {
+        case VIRTUALHERE_MSG_CLEAR_HALT    : return VIRTUALHERE_MSG_CLEAR_HALT_ACK;
+        case VIRTUALHERE_MSG_RESET_ENDPOINT: return VIRTUALHERE_MSG_RESET_ENDPOINT_ACK;
+        case VIRTUALHERE_MSG_ABORT_ENDPOINT: return VIRTUALHERE_MSG_ABORT_ENDPOINT_ACK;
+        case VIRTUALHERE_MSG_RESET_PIPE    : return VIRTUALHERE_MSG_RESET_PIPE_ACK;
+        default                            : assert_not_reached();
+    }
+}
+
+static void coroutine_fn vh_endpoint_request_co(void* opaque)
+{
+    USBVirtualHerePacket* pkt  = opaque;
+    USBVirtualHereState*  s    = pkt->conn->s;
+    uint8_t               type = pkt->hdr[0];
+
+    switch (type) {
+        case VIRTUALHERE_MSG_CLEAR_HALT:
+            pkt->out_status = usb_uplink_status_to_errno(vh_clear_halt(s, pkt->ep_addr));
+            break;
+        case VIRTUALHERE_MSG_RESET_ENDPOINT:
+        case VIRTUALHERE_MSG_ABORT_ENDPOINT:
+            usb_uplink_abort_endpoint(&s->usb, pkt->ep_addr, vh_packet_cancelled);
+            break;
+        case VIRTUALHERE_MSG_RESET_PIPE:
+            usb_uplink_abort_endpoint(&s->usb, pkt->ep_addr, vh_packet_cancelled);
+            vh_clear_halt(s, pkt->ep_addr);
+            break;
+        default: assert_not_reached();
+    }
+
+    VIRTUALHERE_TRACE("%s: type 0x%02x ep 0x%02x -> %d\n", __func__, type, pkt->ep_addr, pkt->out_status);
+
+    vh_send_status_ack_co(pkt, vh_endpoint_ack_type(type));
+}
+
+static void coroutine_fn vh_handle_endpoint_request(USBVirtualHereConn* conn, const uint8_t* msg, uint32_t len)
+{
+    const VHEndpointRequest* req = (const VHEndpointRequest*)msg;
+    USBVirtualHerePacket*    pkt;
 
     if (len < sizeof(*req)) {
-        VIRTUALHERE_DPRINTF("%s: short clear-halt (%u bytes)\n", __func__, len);
-        return true;
+        VIRTUALHERE_DPRINTF("%s: short endpoint request 0x%02x (%u bytes)\n", __func__, msg[0], len);
+        return;
     }
 
     pkt = vh_packet_new(conn);
     memcpy(pkt->hdr, msg, VIRTUALHERE_HDR_LEN);
-    pkt->ep_addr = le32_to_cpu(req->endpoint);
+    pkt->ep_addr = req->endpoint;
 
     if (usb_uplink_active(&conn->s->usb) == NULL) {
         pkt->out_status = -ENODEV;
-        vh_send_clear_halt_ack_co(pkt);
-        return true;
+        vh_send_status_ack_co(pkt, vh_endpoint_ack_type(msg[0]));
+        return;
     }
 
-    qemu_coroutine_enter(qemu_coroutine_create(vh_clear_halt_co, pkt));
+    qemu_coroutine_enter(qemu_coroutine_create(vh_endpoint_request_co, pkt));
+}
 
-    return true;
+static void coroutine_fn vh_handle_port_status(USBVirtualHereConn* conn, const uint8_t* msg)
+{
+    g_autofree VHPortStatusAck* ack = vh_msg_new_reply(sizeof(*ack), VIRTUALHERE_MSG_PORT_STATUS_ACK, msg);
+    USBDevice*                  dev = usb_uplink_active(&conn->s->usb);
+    uint16_t                    port_status =
+        VIRTUALHERE_PORT_STAT_CONNECTION | VIRTUALHERE_PORT_STAT_ENABLE | VIRTUALHERE_PORT_STAT_POWER;
+
+    if (dev == NULL) { ack->status = cpu_to_le32(-ENODEV); }
+    else {
+        switch (dev->speed) {
+            case USB_SPEED_LOW : port_status |= VIRTUALHERE_PORT_STAT_LOW_SPEED; break;
+            case USB_SPEED_FULL: break;
+            default            : port_status |= VIRTUALHERE_PORT_STAT_HIGH_SPEED; break;
+        }
+
+        ack->status      = cpu_to_le32(sizeof(ack->port_status) + sizeof(ack->port_change));
+        ack->port_status = cpu_to_le16(port_status);
+    }
+
+    vh_conn_send_frame(conn, ack, sizeof(*ack));
+}
+
+static void coroutine_fn vh_reset_port_co(void* opaque)
+{
+    USBVirtualHerePacket* pkt    = opaque;
+    USBVirtualHereState*  s      = pkt->conn->s;
+    const VHResetPort*    req    = pkt->buffer;
+    int                   ifaces = MIN(req->num_ifaces, (int)ARRAY_SIZE(req->alt_setting));
+    int32_t               status = USB_RET_SUCCESS;
+    int                   i;
+
+    WITH_QEMU_LOCK_GUARD(&s->usb.ctrl_lock)
+    {
+        {
+            BQL_LOCK_GUARD();
+            usb_device_reset(usb_uplink_active(&s->usb));
+        }
+
+        if (req->config == 0) { break; }
+
+        status = usb_uplink_control(usb_uplink_active(&s->usb), USB_DIR_OUT, USB_REQ_SET_CONFIGURATION, req->config, 0,
+                                    0, NULL, NULL, true);
+
+        for (i = 0; status == USB_RET_SUCCESS && i < ifaces; i++) {
+            if (req->alt_setting[i] == 0) { continue; }
+
+            status = usb_uplink_control(usb_uplink_active(&s->usb), USB_DIR_OUT | USB_RECIP_INTERFACE,
+                                        USB_REQ_SET_INTERFACE, req->alt_setting[i], i, 0, NULL, NULL, true);
+        }
+    }
+
+    VIRTUALHERE_TRACE("%s: config %u, %d interface(s) -> %d\n", __func__, req->config, req->num_ifaces, status);
+
+    pkt->out_status = usb_uplink_status_to_errno(status);
+    vh_send_status_ack_co(pkt, VIRTUALHERE_MSG_DEVICE_INIT_ACK);
+}
+
+static void coroutine_fn vh_handle_reset_port(USBVirtualHereConn* conn, const uint8_t* msg, uint32_t len)
+{
+    USBVirtualHerePacket* pkt;
+
+    if (len < sizeof(VHResetPort)) {
+        VIRTUALHERE_DPRINTF("%s: short reset-port (%u bytes)\n", __func__, len);
+        return;
+    }
+
+    pkt = vh_packet_new(conn);
+    memcpy(pkt->hdr, msg, VIRTUALHERE_HDR_LEN);
+    pkt->buffer = g_memdup2(msg, sizeof(VHResetPort));
+
+    qemu_coroutine_enter(qemu_coroutine_create(vh_reset_port_co, pkt));
 }
 
 static void coroutine_fn vh_bulk_submit_co(void* opaque)
@@ -881,9 +988,14 @@ static void coroutine_fn vh_conn_dispatch(USBVirtualHereConn* conn, const uint8_
             vh_advance_device_id(conn->s);
             break;
         }
-        case VIRTUALHERE_MSG_CTRL_SUBMIT: vh_handle_ctrl_submit(conn, msg, len); break;
-        case VIRTUALHERE_MSG_BULK_SUBMIT: vh_handle_bulk_submit(conn, msg, len); break;
-        case VIRTUALHERE_MSG_CLEAR_HALT : vh_handle_clear_halt(conn, msg, len); break;
+        case VIRTUALHERE_MSG_CTRL_SUBMIT   : vh_handle_ctrl_submit(conn, msg, len); break;
+        case VIRTUALHERE_MSG_BULK_SUBMIT   : vh_handle_bulk_submit(conn, msg, len); break;
+        case VIRTUALHERE_MSG_CLEAR_HALT    :
+        case VIRTUALHERE_MSG_RESET_ENDPOINT:
+        case VIRTUALHERE_MSG_ABORT_ENDPOINT:
+        case VIRTUALHERE_MSG_RESET_PIPE    : vh_handle_endpoint_request(conn, msg, len); break;
+        case VIRTUALHERE_MSG_PORT_STATUS   : vh_handle_port_status(conn, msg); break;
+        case VIRTUALHERE_MSG_RESET_PORT    : vh_handle_reset_port(conn, msg, len); break;
         default:
             VIRTUALHERE_DPRINTF("%s: unhandled message type 0x%02x len %u\n", __func__, msg[0], len);
             vh_debug_hexdump(msg, len);

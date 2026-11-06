@@ -35,9 +35,12 @@ enum
     VIRTUALHERE_MSG_CTRL_SUBMIT       = 0x0D,
     VIRTUALHERE_MSG_TIME_PONG         = 0x0F,
     VIRTUALHERE_MSG_BULK_SUBMIT       = 0x12,
+    VIRTUALHERE_MSG_PORT_STATUS       = 0x14,
     VIRTUALHERE_MSG_DEVICE_INIT       = 0x16,
     VIRTUALHERE_MSG_USE_DEVICE        = 0x19,
-    VIRTUALHERE_MSG_CLEAR_HALT        = 0x1A, /* CLEAR_FEATURE fast path */
+    VIRTUALHERE_MSG_CLEAR_HALT        = 0x1A,
+    VIRTUALHERE_MSG_RESET_ENDPOINT    = 0x1C,
+    VIRTUALHERE_MSG_ABORT_ENDPOINT    = 0x1E,
     VIRTUALHERE_MSG_STOP_USING_DEVICE = 0x23,
     VIRTUALHERE_MSG_ISO_SUBMIT        = 0x24,
     VIRTUALHERE_MSG_SET_NICKNAME      = 0x2A, /* SetDeviceNicknamePayload */
@@ -45,6 +48,8 @@ enum
     VIRTUALHERE_MSG_SET_DEBUG_LEVEL   = 0x2E, /* SetDebugLevelPayload */
     VIRTUALHERE_MSG_ADDRESS_CONN_ID   = 0x2F, /* AddressConnIdStringPayload */
     VIRTUALHERE_MSG_PORT_POWER        = 0x30, /* PortPowerControlPayload */
+    VIRTUALHERE_MSG_RESET_PIPE        = 0x32,
+    VIRTUALHERE_MSG_RESET_PORT        = 0x33,
     VIRTUALHERE_MSG_SERVER_ADMIN      = 0x36,
     VIRTUALHERE_MSG_REMOTE_EXEC       = 0x38, /* EncryptedRequest */
     VIRTUALHERE_MSG_IGNORE_DEVICE     = 0x3D, /* IgnoreDevicePayload */
@@ -63,9 +68,13 @@ enum
     VIRTUALHERE_MSG_CTRL_ACK            = 0x0E,
     VIRTUALHERE_MSG_DEVICE_INFO         = 0x10,
     VIRTUALHERE_MSG_BULK_ACK            = 0x13,
+    VIRTUALHERE_MSG_PORT_STATUS_ACK     = 0x15,
     VIRTUALHERE_MSG_DEVICE_INIT_ACK     = 0x17,
     VIRTUALHERE_MSG_SERVER_NOTICE       = 0x18,
     VIRTUALHERE_MSG_CLEAR_HALT_ACK      = 0x1B,
+    VIRTUALHERE_MSG_RESET_ENDPOINT_ACK  = 0x1D,
+    VIRTUALHERE_MSG_ABORT_ENDPOINT_ACK  = 0x1F,
+    VIRTUALHERE_MSG_RESET_PIPE_ACK      = 0x20,
     VIRTUALHERE_MSG_DEVICE_DESC         = 0x27,
     VIRTUALHERE_MSG_BIND_RESULT         = 0x2C,
     VIRTUALHERE_MSG_SERVER_TEXT         = 0x2D, /* C string at +0x41 */
@@ -139,17 +148,40 @@ typedef struct QEMU_PACKED VHBulkAck
     uint8_t  data[];
 } VHBulkAck;
 
-typedef struct QEMU_PACKED VHClearHalt
+typedef struct QEMU_PACKED VHEndpointRequest
 {
     VHHeader header;
-    uint32_t endpoint; /* wIndex of the CLEAR_FEATURE(ENDPOINT_HALT) */
-} VHClearHalt;
+    uint8_t  endpoint;
+    uint8_t  pad[3]; /* uninitialised from the Windows driver */
+} VHEndpointRequest;
 
-typedef struct QEMU_PACKED VHClearHaltAck
+typedef struct QEMU_PACKED VHStatusAck
 {
     VHHeader header;
-    int32_t  status; /* 0 or -errno */
-} VHClearHaltAck;
+    int32_t  status;
+} VHStatusAck;
+
+typedef struct QEMU_PACKED VHPortStatusAck
+{
+    VHHeader header;
+    int32_t  status;
+    uint16_t port_status;
+    uint16_t port_change;
+} VHPortStatusAck;
+
+typedef struct QEMU_PACKED VHResetPort
+{
+    VHHeader header;
+    uint8_t  config;
+    int8_t   num_ifaces;
+    uint8_t  alt_setting[16];
+} VHResetPort;
+
+#define VIRTUALHERE_PORT_STAT_CONNECTION 0x0001
+#define VIRTUALHERE_PORT_STAT_ENABLE     0x0002
+#define VIRTUALHERE_PORT_STAT_POWER      0x0100
+#define VIRTUALHERE_PORT_STAT_LOW_SPEED  0x0200
+#define VIRTUALHERE_PORT_STAT_HIGH_SPEED 0x0400
 
 typedef struct QEMU_PACKED VHClientHello
 {
@@ -252,10 +284,14 @@ QEMU_BUILD_BUG_ON(offsetof(VHBulkSubmit, data) != 0x2E);
 QEMU_BUILD_BUG_ON(offsetof(VHBulkAck, status) != 0x21);
 QEMU_BUILD_BUG_ON(offsetof(VHBulkAck, data) != 0x25);
 
-QEMU_BUILD_BUG_ON(offsetof(VHClearHalt, endpoint) != 0x21);
-QEMU_BUILD_BUG_ON(sizeof(VHClearHalt) != 0x25);
-QEMU_BUILD_BUG_ON(offsetof(VHClearHaltAck, status) != 0x21);
-QEMU_BUILD_BUG_ON(sizeof(VHClearHaltAck) != 0x25);
+QEMU_BUILD_BUG_ON(offsetof(VHEndpointRequest, endpoint) != 0x21);
+QEMU_BUILD_BUG_ON(sizeof(VHEndpointRequest) != 0x25);
+QEMU_BUILD_BUG_ON(offsetof(VHStatusAck, status) != 0x21);
+QEMU_BUILD_BUG_ON(sizeof(VHStatusAck) != 0x25);
+QEMU_BUILD_BUG_ON(offsetof(VHPortStatusAck, port_status) != 0x25);
+QEMU_BUILD_BUG_ON(offsetof(VHResetPort, config) != 0x21);
+QEMU_BUILD_BUG_ON(offsetof(VHResetPort, alt_setting) != 0x23);
+QEMU_BUILD_BUG_ON(sizeof(VHResetPort) != 0x33);
 
 QEMU_BUILD_BUG_ON(offsetof(VHClientHello, user) != 0x21);
 QEMU_BUILD_BUG_ON(offsetof(VHClientHello, host) != 0x61);
