@@ -52,6 +52,7 @@ enum
     VIRTUALHERE_MSG_RESET_PORT        = 0x33,
     VIRTUALHERE_MSG_SERVER_ADMIN      = 0x36,
     VIRTUALHERE_MSG_REMOTE_EXEC       = 0x38, /* EncryptedRequest */
+    VIRTUALHERE_MSG_SYNC_CONTROL_REQ  = 0x3B,
     VIRTUALHERE_MSG_IGNORE_DEVICE     = 0x3D, /* IgnoreDevicePayload */
     VIRTUALHERE_MSG_LIST_REVERSE      = 0x40,
     VIRTUALHERE_MSG_ENCRYPTED_REQUEST = 0x45, /* EncryptedRequest */
@@ -61,36 +62,31 @@ enum
     VIRTUALHERE_MSG_SEND_TO_GADGET    = 0x5B, /* SendToGadgetPayload */
 
     /* Server -> client. */
-    VIRTUALHERE_MSG_SERVER_INFO         = 0x01,
-    VIRTUALHERE_MSG_UNBIND_ACK          = 0x07,
-    VIRTUALHERE_MSG_HEARTBEAT_ACK       = 0x0B,
-    VIRTUALHERE_MSG_TIME_PING           = 0x0C,
-    VIRTUALHERE_MSG_CTRL_ACK            = 0x0E,
-    VIRTUALHERE_MSG_DEVICE_INFO         = 0x10,
-    VIRTUALHERE_MSG_BULK_ACK            = 0x13,
-    VIRTUALHERE_MSG_PORT_STATUS_ACK     = 0x15,
-    VIRTUALHERE_MSG_DEVICE_RESET_ACK    = 0x17,
-    VIRTUALHERE_MSG_SERVER_NOTICE       = 0x18,
-    VIRTUALHERE_MSG_CLEAR_HALT_ACK      = 0x1B,
-    VIRTUALHERE_MSG_RESET_ENDPOINT_ACK  = 0x1D,
-    VIRTUALHERE_MSG_ABORT_ENDPOINT_ACK  = 0x1F,
-    VIRTUALHERE_MSG_RESET_PIPE_ACK      = 0x20,
-    VIRTUALHERE_MSG_DEVICE_DESC         = 0x27,
-    VIRTUALHERE_MSG_BIND_RESULT         = 0x2C,
-    VIRTUALHERE_MSG_SERVER_TEXT         = 0x2D, /* C string at +0x41 */
-    VIRTUALHERE_MSG_PORT_POWER_ACK      = 0x31,
-    VIRTUALHERE_MSG_SERVER_ADMIN_ACK    = 0x37, /* StartServerAdminPayload */
-    VIRTUALHERE_MSG_REMOTE_EXEC_ACK     = 0x39, /* RemoteExecResponse */
-    VIRTUALHERE_MSG_LIST_REVERSE_ACK    = 0x41, /* ListReverseClientsAckPayload */
-    VIRTUALHERE_MSG_TOGGLE_EASYFIND_ACK = 0x4C, /* array of 24-byte records */
-    VIRTUALHERE_MSG_NOTICE_TEXT         = 0x4F, /* C string at +0x21 */
-    VIRTUALHERE_MSG_GADGET_LIST_ACK     = 0x5A,
-
-    /*
-     * Registered like a wire type but its handler reads a function
-     * pointer out of the message at +0x11 and calls it.
-     */
-    VIRTUALHERE_MSG_LOCAL_CALLBACK = 0x3C,
+    VIRTUALHERE_MSG_SERVER_INFO          = 0x01,
+    VIRTUALHERE_MSG_UNBIND_ACK           = 0x07,
+    VIRTUALHERE_MSG_HEARTBEAT_ACK        = 0x0B,
+    VIRTUALHERE_MSG_TIME_PING            = 0x0C,
+    VIRTUALHERE_MSG_CTRL_ACK             = 0x0E,
+    VIRTUALHERE_MSG_DEVICE_INFO          = 0x10,
+    VIRTUALHERE_MSG_BULK_ACK             = 0x13,
+    VIRTUALHERE_MSG_PORT_STATUS_ACK      = 0x15,
+    VIRTUALHERE_MSG_DEVICE_RESET_ACK     = 0x17,
+    VIRTUALHERE_MSG_SERVER_NOTICE        = 0x18,
+    VIRTUALHERE_MSG_CLEAR_HALT_ACK       = 0x1B,
+    VIRTUALHERE_MSG_RESET_ENDPOINT_ACK   = 0x1D,
+    VIRTUALHERE_MSG_ABORT_ENDPOINT_ACK   = 0x1F,
+    VIRTUALHERE_MSG_RESET_PIPE_ACK       = 0x20,
+    VIRTUALHERE_MSG_DEVICE_DESC          = 0x27,
+    VIRTUALHERE_MSG_BIND_RESULT          = 0x2C,
+    VIRTUALHERE_MSG_SERVER_TEXT          = 0x2D, /* C string at +0x41 */
+    VIRTUALHERE_MSG_PORT_POWER_ACK       = 0x31,
+    VIRTUALHERE_MSG_SERVER_ADMIN_ACK     = 0x37, /* StartServerAdminPayload */
+    VIRTUALHERE_MSG_REMOTE_EXEC_ACK      = 0x39, /* RemoteExecResponse */
+    VIRTUALHERE_MSG_SYNC_CONTROL_REQ_ACK = 0x3C, /* has pointer at +0x11 that is used by the client (lol) */
+    VIRTUALHERE_MSG_LIST_REVERSE_ACK     = 0x41, /* ListReverseClientsAckPayload */
+    VIRTUALHERE_MSG_TOGGLE_EASYFIND_ACK  = 0x4C, /* array of 24-byte records */
+    VIRTUALHERE_MSG_NOTICE_TEXT          = 0x4F, /* C string at +0x21 */
+    VIRTUALHERE_MSG_GADGET_LIST_ACK      = 0x5A,
 };
 
 #define VIRTUALHERE_BIND_OK              1
