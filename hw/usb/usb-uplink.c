@@ -59,12 +59,13 @@ bool usb_uplink_packet_wake(USBPacket* p)
 int32_t usb_uplink_status_to_errno(int32_t status)
 {
     switch (status) {
-        case USB_RET_SUCCESS: return 0;
-        case USB_RET_NODEV  : return -ENODEV;
-        case USB_RET_NAK    : return -EAGAIN;
-        case USB_RET_STALL  : return -EPIPE;
-        case USB_RET_BABBLE : return -EOVERFLOW;
-        default             : return -EIO;
+        case USB_RET_SUCCESS       : return 0;
+        case USB_RET_NODEV         : return -ENODEV;
+        case USB_RET_NAK           : return -EAGAIN;
+        case USB_RET_STALL         : return -EPIPE;
+        case USB_RET_BABBLE        : return -EOVERFLOW;
+        case USB_UPLINK_RET_ABORTED: return -ENOENT;
+        default                    : return -EIO;
     }
 }
 
@@ -513,20 +514,44 @@ void usb_uplink_cancel(USBDevice* dev, void (*cancelled)(USBUplinkPacket* pkt))
     }
 }
 
+static unsigned int usb_uplink_ep_index(uint8_t ep_addr)
+{ return (ep_addr & USB_DIR_IN ? USB_MAX_ENDPOINTS + 1 : 0) + (ep_addr & 0xF); }
+
+void usb_uplink_abort_endpoint(USBUplinkDevice* x, uint8_t ep_addr, void (*cancelled)(USBUplinkPacket* pkt))
+{
+    USBDevice* dev = usb_uplink_active(x);
+
+    x->abort_gen[usb_uplink_ep_index(ep_addr)]++;
+
+    if (dev != NULL && (ep_addr & 0xF) != 0) {
+        USBEndpoint* ep;
+
+        BQL_LOCK_GUARD();
+
+        ep = usb_ep_get(dev, (ep_addr & USB_DIR_IN) ? USB_TOKEN_IN : USB_TOKEN_OUT, ep_addr & 0xF);
+        if (ep != NULL) { usb_uplink_cancel_ep(ep, cancelled); }
+    }
+
+    usb_uplink_wake_all(x);
+}
+
 int32_t coroutine_fn usb_uplink_transfer(USBUplinkDevice* x, USBUplinkPacket* pkt, uint8_t ep_addr, void* buf,
                                          uint32_t len, const bool* abort)
 {
-    int64_t  started = qemu_clock_get_ns(QEMU_CLOCK_REALTIME);
-    uint64_t waited  = 0;
-    bool     warned  = false;
+    int64_t      started = qemu_clock_get_ns(QEMU_CLOCK_REALTIME);
+    uint64_t     waited  = 0;
+    bool         warned  = false;
+    unsigned int idx     = usb_uplink_ep_index(ep_addr);
+    uint32_t     gen     = x->abort_gen[idx];
 
-    QEMU_LOCK_GUARD(&x->xfer_lock[(ep_addr & USB_DIR_IN ? USB_MAX_ENDPOINTS + 1 : 0) + (ep_addr & 0xF)]);
+    QEMU_LOCK_GUARD(&x->xfer_lock[idx]);
 
     for (;;) {
         USBEndpoint* ep;
         int32_t      status;
 
         if (abort != NULL && *abort) { return USB_RET_NODEV; }
+        if (x->abort_gen[idx] != gen) { return USB_UPLINK_RET_ABORTED; }
 
         status = usb_uplink_submit(usb_uplink_active(x), pkt, ep_addr, buf, len);
 

@@ -39,6 +39,8 @@
 
 #define VIRTUALHERE_COMPRESSION_LIMIT_DEFAULT 384
 
+#define USB_UPLINK_RET_ABORTED (-100)
+
 typedef struct USBUplinkPacket
 {
     USBPacket  p;
@@ -70,6 +72,7 @@ typedef struct USBUplinkDevice
     AioContext* ctx;
     CoMutex     ctrl_lock;
     CoMutex     xfer_lock[2 * (USB_MAX_ENDPOINTS + 1)];
+    uint32_t    abort_gen[2 * (USB_MAX_ENDPOINTS + 1)]; /* @ctx only */
 
     USBUplinkDescriptors* desc; /* @ctx only */
 
@@ -102,6 +105,9 @@ void usb_uplink_release(USBUplinkDevice* x);
 
 /* Cancels every transfer queued on @dev's data endpoints and hands each to @cancelled. */
 void usb_uplink_cancel(USBDevice* dev, void (*cancelled)(USBUplinkPacket* pkt));
+
+/* Fails the transfers already submitted on @ep_addr; queued ones go to @cancelled. */
+void usb_uplink_abort_endpoint(USBUplinkDevice* x, uint8_t ep_addr, void (*cancelled)(USBUplinkPacket* pkt));
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(USBUplinkDescriptors, usb_uplink_descriptors_free)
 
