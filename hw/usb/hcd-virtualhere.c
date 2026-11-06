@@ -959,10 +959,10 @@ static void coroutine_fn vh_conn_dispatch(USBVirtualHereConn* conn, const uint8_
                 vh_conn_spawn(conn, vh_use_device_co);
             }
             break;
-        case VIRTUALHERE_MSG_GADGET_LIST: {
+        case VIRTUALHERE_MSG_AVAILABLE_GADGETS: {
             uint32_t count = 0;
 
-            vh_conn_send_msg(conn, VIRTUALHERE_MSG_GADGET_LIST_ACK, msg, &count, sizeof(count));
+            vh_conn_send_msg(conn, VIRTUALHERE_MSG_AVAILABLE_GADGETS_ACK, msg, &count, sizeof(count));
             break;
         }
         case VIRTUALHERE_MSG_DEVICE_RESET: {
