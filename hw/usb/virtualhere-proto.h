@@ -54,7 +54,7 @@ enum
     VIRTUALHERE_MSG_REMOTE_EXEC        = 0x38, /* EncryptedRequest */
     VIRTUALHERE_MSG_SYNC_CONTROL_REQ   = 0x3B,
     VIRTUALHERE_MSG_IGNORE_DEVICE      = 0x3D, /* IgnoreDevicePayload */
-    VIRTUALHERE_MSG_LIST_REVERSE       = 0x40,
+    VIRTUALHERE_MSG_LIST_REVERSE       = 0x40, /* StringPayload */
     VIRTUALHERE_MSG_ENCRYPTED_REQUEST  = 0x45, /* EncryptedRequest */
     VIRTUALHERE_MSG_BULK_STREAM_SUBMIT = 0x4A,
     VIRTUALHERE_MSG_TOGGLE_EASYFIND    = 0x4B, /* ToggleEasyFindPayload */
@@ -81,7 +81,7 @@ enum
     VIRTUALHERE_MSG_DEVICE_DESC           = 0x27,
     VIRTUALHERE_MSG_LICENSE_ACK           = 0x2C,
     VIRTUALHERE_MSG_SERVER_TEXT           = 0x2D, /* C string at +0x41 */
-    VIRTUALHERE_MSG_PORT_POWER_ACK        = 0x31,
+    VIRTUALHERE_MSG_PORT_POWER_ACK        = 0x31, /* PortPowerControlAckPayload */
     VIRTUALHERE_MSG_SERVER_ADMIN_ACK      = 0x37, /* StartServerAdminPayload */
     VIRTUALHERE_MSG_REMOTE_EXEC_ACK       = 0x39, /* RemoteExecResponse */
     VIRTUALHERE_MSG_SYNC_CONTROL_REQ_ACK  = 0x3C, /* has pointer at +0x11 that is used by the client (lol) */
