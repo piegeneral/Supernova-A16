@@ -690,7 +690,7 @@ static void coroutine_fn vh_reset_port_co(void* opaque)
     VIRTUALHERE_TRACE("%s: config %u, %d interface(s) -> %d\n", __func__, req->config, req->num_ifaces, status);
 
     pkt->out_status = usb_uplink_status_to_errno(status);
-    vh_send_status_ack_co(pkt, VIRTUALHERE_MSG_DEVICE_INIT_ACK);
+    vh_send_status_ack_co(pkt, VIRTUALHERE_MSG_DEVICE_RESET_ACK);
 }
 
 static void coroutine_fn vh_handle_reset_port(USBVirtualHereConn* conn, const uint8_t* msg, uint32_t len)
@@ -965,14 +965,14 @@ static void coroutine_fn vh_conn_dispatch(USBVirtualHereConn* conn, const uint8_
             vh_conn_send_msg(conn, VIRTUALHERE_MSG_GADGET_LIST_ACK, msg, &count, sizeof(count));
             break;
         }
-        case VIRTUALHERE_MSG_DEVICE_INIT: {
+        case VIRTUALHERE_MSG_DEVICE_RESET: {
             uint8_t status[4] = {0};
 
             {
                 BQL_LOCK_GUARD();
                 usb_device_reset(usb_uplink_active(&conn->s->usb));
             }
-            vh_conn_send_msg(conn, VIRTUALHERE_MSG_DEVICE_INIT_ACK, msg, status, sizeof(status));
+            vh_conn_send_msg(conn, VIRTUALHERE_MSG_DEVICE_RESET_ACK, msg, status, sizeof(status));
             break;
         }
         case VIRTUALHERE_MSG_STOP_USING_DEVICE: {
