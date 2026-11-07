@@ -1942,6 +1942,13 @@ static void dwc3_process_packet(DWC3State* s, DWC3Endpoint* ep, USBPacket* p)
                 dwc3_td_free(s, xfer);
             }
         }
+        if (p->status == USB_RET_ASYNC && p->pid == USB_TOKEN_IN && ep->uep->nr == 0
+            && (ep->xfer == NULL || QTAILQ_EMPTY(&ep->xfer->buffers)))
+        {
+            struct dwc3_event_depevt event  = {0, ep->epid, DEPEVT_XFERNOTREADY, 0, 0};
+            event.status                   |= DEPEVT_STATUS_CONTROL_DATA;
+            dwc3_ep_event(s, ep->epid, event);
+        }
     }
 complete:
     // usb_packet_complete asserts on ASYNC (not always?) and NAK. maybe only
