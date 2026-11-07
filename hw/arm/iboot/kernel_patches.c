@@ -162,19 +162,8 @@ static CKPatcherRange* ck_kp_get_kernel_section(MachoHeader64* kc, const char* s
 
 static bool ck_kp_root_auth_callback(void* ctx, uint8_t* buffer)
 {
-    uint8_t* func_start = ck_patcher_find_prev_insn(buffer, 30, PACIBSP, 0xFFFFFFFF, 0);
-    if (func_start == NULL) {
-        warn_report("%s: failed to find pacibsp, trying to find old logic", __func__);
-        uint8_t* ret = ck_patcher_find_next_insn(buffer, 4, RET, 0xFFFFFFFF, 0);
-        if (ret == NULL) {
-            error_report("%s: neither variants matched", __func__);
-            return false;
-        }
-        stl_le_p(ret - 4, MOV_W0_WZR);
-        return true;
-    }
-    stl_le_p(func_start, MOV_W0_WZR);
-    stl_le_p(func_start + 4, RET);
+    stl_le_p(buffer + 4, NOP);
+    stl_le_p(buffer + 8, MOV_W0_WZR | extract32(ldl_le_p(buffer + 8), 0, 5));
 
     return true;
 }
