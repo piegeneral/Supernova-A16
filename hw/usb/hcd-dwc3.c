@@ -502,15 +502,7 @@ static bool dwc3_bd_writeback(DWC3State* s, DWC3BufferDesc* desc, USBPacket* p, 
         }
         if (length <= 0) { break; }
     }
-    // return p->actual_length == usb_packet_size(p) ||
-    //        desc->actual_length % p->ep->max_packet_size != 0;
-    // desc->trbs[i - 1].size < p->ep->max_packet_size;
-    // with or without !xfer_size?
-    // also seems to work to return true unconditionally.
-    // !xfer_size or returning true altogether might be required for
-    // idevicesyslog to stop hanging. however, cdc ncm is making some troubles.
-    // this surely needs better conditions
-    ret = p->actual_length == usb_packet_size(p) || desc->actual_length % mps != 0 || !xfer_size || length <= 0;
+    ret = p->actual_length == usb_packet_size(p) || desc->actual_length % mps != 0 || !xfer_size;
     if (p->pid == USB_TOKEN_OUT && p->actual_length < usb_packet_size(p)) { ret = false; }
     if (!ret) {
         // struct dwc3_event_depevt event = { .endpoint_number = desc->epid,
@@ -535,6 +527,7 @@ static bool dwc3_bd_writeback(DWC3State* s, DWC3BufferDesc* desc, USBPacket* p, 
             ret = false;
             goto end;
         }
+        if (p->pid == USB_TOKEN_IN && !ret) { goto end; }
         // sure to not let "ret" decide?
         p->status = USB_RET_SUCCESS;
         ret       = true;
