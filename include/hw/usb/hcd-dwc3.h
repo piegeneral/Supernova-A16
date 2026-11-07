@@ -121,6 +121,7 @@ typedef struct DWC3State
     DWC3DeviceState device;
     uint8_t         pending_addr;
     bool            addr_pending;
+    uint32_t        reset_unacked;
     qemu_irq        irq;
     QemuRecMutex    lock;
     QEMUBH*         work_bh;

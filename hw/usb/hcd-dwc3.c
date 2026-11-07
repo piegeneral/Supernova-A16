@@ -1023,6 +1023,7 @@ static void dwc3_dcore_reset(DWC3State* s, bool soft)
     s->dalepena = 0;
     memset(s->depcmdreg, 0, sizeof(s->depcmdreg));
     s->global_rsc_idx_counter = 0;
+    s->reset_unacked          = 0;
 
     /* Terminate all USB transaction */
     for (int i = 0; i < DWC3_NUM_EPS; i++) {
@@ -1154,6 +1155,10 @@ static void usb_dwc3_gevntreg_write(void* opaque, hwaddr addr, int index, uint64
             if (dec > intr->count) { qatomic_set(&intr->count, 0); }
             else {
                 qatomic_sub(&intr->count, dec);
+            }
+            if (s->reset_unacked != 0 && v == DCFG_INTRNUM_GET(s->dcfg)) {
+                s->reset_unacked -= MIN(dec, s->reset_unacked);
+                if (s->reset_unacked == 0) { dwc3_ep_schedule_wakeup(s, &s->eps[0]); }
             }
             iflg = true;
             break;
@@ -2004,6 +2009,7 @@ static void dwc3_usb_device_handle_detach(USBDevice* dev)
     dwc3_device_event(s, ulschng);
     struct dwc3_event_devt disconn = {1, 0, DEVICE_EVENT_DISCONNECT};
     dwc3_device_event(s, disconn);
+    s->reset_unacked = 0;
 }
 
 static void dwc3_usb_device_handle_reset(USBDevice* dev)
@@ -2013,11 +2019,16 @@ static void dwc3_usb_device_handle_reset(USBDevice* dev)
 
     QEMU_LOCK_GUARD(&s->lock);
 
+    uint32_t v = DCFG_INTRNUM_GET(s->dcfg);
+
     s->dcfg &= ~DCFG_DEVADDR_MASK;
     dwc3_usb_device_connected_speed(s);
 
     struct dwc3_event_devt usbrst = {1, 0, DEVICE_EVENT_RESET};
     dwc3_device_event(s, usbrst);
+    if (v < s->numintrs && (s->devten & (1 << DEVICE_EVENT_RESET))) {
+        s->reset_unacked = qatomic_read(&s->intrs[v].count);
+    }
     struct dwc3_event_devt connect = {1, 0, DEVICE_EVENT_CONNECT_DONE};
     dwc3_device_event(s, connect);
 }
@@ -2069,6 +2080,11 @@ static void dwc3_usb_device_handle_packet(USBDevice* dev, USBPacket* p)
         // p->status = USB_RET_NAK;
         // goto status_update;
         return;
+    }
+
+    if (p->pid == USB_TOKEN_SETUP && s->reset_unacked != 0) {
+        p->status = USB_RET_NAK;
+        goto status_update;
     }
 
     if (p->pid == USB_TOKEN_SETUP && ep->uep->nr == 0) {
