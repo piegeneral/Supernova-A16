@@ -39,7 +39,7 @@
 static CKPatcherRange* ck_kp_range_from_va(MachoHeader64* kc, const char* name, vaddr base, vaddr size)
 {
     CKPatcherRange* range = g_new0(CKPatcherRange, 1);
-    range->addr           = base;
+    range->addr           = 0xFFFF000000000000 | base;
     range->length         = size;
     range->ptr            = apple_boot_va_to_ptr(kc, base);
     range->name           = name;
