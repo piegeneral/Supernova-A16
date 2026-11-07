@@ -123,6 +123,13 @@ static int dwc3_packet_find_epid(DWC3State* s, USBPacket* p)
 static bool dwc3_packet_stale(DWC3Endpoint* ep, USBPacket* p)
 { return p->actual_length > 0 && ep->fed_gen != ep->xfer_gen; }
 
+static bool dwc3_device_events_pending(DWC3State* s)
+{
+    uint32_t v = DCFG_INTRNUM_GET(s->dcfg);
+
+    return v < s->numintrs && qatomic_read(&s->intrs[v].count) != 0;
+}
+
 static int dwc3_device_intr_level(DWC3State* s, int n)
 {
     if (s->gevntsiz(n) & GEVNTSIZ_EVNTINTRPTMASK) { return 0; }
@@ -1016,7 +1023,6 @@ static void dwc3_dcore_reset(DWC3State* s, bool soft)
     s->dalepena = 0;
     memset(s->depcmdreg, 0, sizeof(s->depcmdreg));
     s->global_rsc_idx_counter = 0;
-    s->reset_unacked          = 0;
 
     /* Terminate all USB transaction */
     for (int i = 0; i < DWC3_NUM_EPS; i++) {
@@ -1149,9 +1155,8 @@ static void usb_dwc3_gevntreg_write(void* opaque, hwaddr addr, int index, uint64
             else {
                 qatomic_sub(&intr->count, dec);
             }
-            if (s->reset_unacked != 0 && v == DCFG_INTRNUM_GET(s->dcfg)) {
-                s->reset_unacked -= MIN(dec, s->reset_unacked);
-                if (s->reset_unacked == 0) { dwc3_ep_schedule_wakeup(s, &s->eps[0]); }
+            if (v == DCFG_INTRNUM_GET(s->dcfg) && qatomic_read(&intr->count) == 0) {
+                dwc3_ep_schedule_wakeup(s, &s->eps[0]);
             }
             iflg = true;
             break;
@@ -2002,7 +2007,6 @@ static void dwc3_usb_device_handle_detach(USBDevice* dev)
     dwc3_device_event(s, ulschng);
     struct dwc3_event_devt disconn = {1, 0, DEVICE_EVENT_DISCONNECT};
     dwc3_device_event(s, disconn);
-    s->reset_unacked = 0;
 }
 
 static void dwc3_usb_device_handle_reset(USBDevice* dev)
@@ -2012,16 +2016,11 @@ static void dwc3_usb_device_handle_reset(USBDevice* dev)
 
     QEMU_LOCK_GUARD(&s->lock);
 
-    uint32_t v = DCFG_INTRNUM_GET(s->dcfg);
-
     s->dcfg &= ~DCFG_DEVADDR_MASK;
     dwc3_usb_device_connected_speed(s);
 
     struct dwc3_event_devt usbrst = {1, 0, DEVICE_EVENT_RESET};
     dwc3_device_event(s, usbrst);
-    if (v < s->numintrs && (s->devten & (1 << DEVICE_EVENT_RESET))) {
-        s->reset_unacked = qatomic_read(&s->intrs[v].count);
-    }
     struct dwc3_event_devt connect = {1, 0, DEVICE_EVENT_CONNECT_DONE};
     dwc3_device_event(s, connect);
 }
@@ -2075,7 +2074,7 @@ static void dwc3_usb_device_handle_packet(USBDevice* dev, USBPacket* p)
         return;
     }
 
-    if (p->pid == USB_TOKEN_SETUP && s->reset_unacked != 0) {
+    if (p->pid == USB_TOKEN_SETUP && dwc3_device_events_pending(s)) {
         p->status = USB_RET_NAK;
         goto status_update;
     }
