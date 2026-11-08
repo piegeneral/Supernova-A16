@@ -1803,7 +1803,7 @@ static void dwc3_process_packet(DWC3State* s, DWC3Endpoint* ep, USBPacket* p)
     }
 
     // apparently for the dwc3_ep_run callpath for whatever reason
-    if (ep->stalled && p->actual_length == 0) {
+    if (ep->stalled) {
         p->status = USB_RET_STALL;
         // maybe do usb_packet_complete, maybe not. no idea.
         goto complete;
@@ -1814,6 +1814,10 @@ static void dwc3_process_packet(DWC3State* s, DWC3Endpoint* ep, USBPacket* p)
     if (xfer == NULL) {
         // xfer == NULL == URB_COMPLETE
         assert(p->status != USB_RET_ASYNC || p->state == USB_PACKET_ASYNC);
+        if (p->state == USB_PACKET_ASYNC && p->actual_length > 0) {
+            p->status = USB_RET_ASYNC;
+            goto complete;
+        }
         if (setup_ep->last_control_command == TRBCTL_CONTROL_SETUP) {
             DPRINTF("%s: TRBCTL_CONTROL_SETUP: setup_packet.wLength == 0x%x\n", __func__,
                     setup_ep->setup_packet.wLength);
@@ -2135,7 +2139,7 @@ static void dwc3_ep_run(DWC3State* s, DWC3Endpoint* ep)
     assert_cmpuint(ep->epid, ==, ep->epnum);
 
     p = QTAILQ_FIRST(&ep->uep->queue);
-    if (p != NULL) {
+    if (p != NULL && dwc3_packet_find_epid(s, p) == ep->epid) {
         DPRINTF("%s: pid: 0x%x ep: %d epid: %d id: 0x%" PRIx64 "\n", __func__, p->pid, p->ep->nr, ep->epid, p->id);
         dwc3_process_packet(s, ep, p);
     }
