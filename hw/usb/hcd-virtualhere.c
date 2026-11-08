@@ -77,8 +77,6 @@ static void vh_debug_hexdump(const uint8_t* buf, uint32_t len)
 
 #define VIRTUALHERE_HEARTBEAT_PERIOD_MS 5000
 
-#define VIRTUALHERE_SERVER_BANNER "Support Inferno at https://chefkiss.dev/donate/"
-
 #define VIRTUALHERE_MSG_MAX_SIZE  0x3200001
 #define VIRTUALHERE_FRAME_HDR_LEN 8
 
@@ -936,9 +934,6 @@ static bool coroutine_fn vh_conn_handshake(USBVirtualHereConn* conn, QIOChannel*
     hub_info = vh_build_server_announce(s);
     if (!vh_conn_send_frame(conn, hub_info, sizeof(*hub_info))) { return false; }
 
-    vh_conn_send_msg(conn, VIRTUALHERE_MSG_SERVER_NOTICE, NULL, VIRTUALHERE_SERVER_BANNER,
-                     sizeof(VIRTUALHERE_SERVER_BANNER));
-
     usb_uplink_descriptors(&s->usb);
 
     return true;
@@ -1184,10 +1179,18 @@ static void usb_virtualhere_realize(DeviceState* dev, Error** errp)
 {
     USBVirtualHereState* s = USB_VIRTUALHERE(dev);
 
-    if (s->server_name == NULL) { s->server_name = g_strdup("Inferno"); }
-    if (s->server_id == NULL) { s->server_id = g_strdup("INFERNO001"); }
-    if (s->server_host == NULL) { s->server_host = g_strdup(g_get_host_name()); }
-    if (s->addr == NULL) { s->addr = g_strdup(VIRTUALHERE_SERVER_DEFAULT_ADDR); }
+    if (s->server_name == NULL || *s->server_name == '\0') {
+        s->server_name = g_strdup("Inferno | https://chefkiss.dev/donate/");
+    }
+    else {
+        s->server_name = g_strdup_printf("Inferno (%s) | https://chefkiss.dev/donate/", s->server_name);
+    }
+    if (s->server_id == NULL || *s->server_id == '\0') { s->server_id = g_strdup("INFERNO001"); }
+    else {
+        s->server_id = g_strdup_printf("INFERNO_%s", s->server_id);
+    }
+    if (s->server_host == NULL || *s->server_host == '\0') { s->server_host = g_strdup(g_get_host_name()); }
+    if (s->addr == NULL || *s->addr == '\0') { s->addr = g_strdup(VIRTUALHERE_SERVER_DEFAULT_ADDR); }
     vh_init_server_guid(s);
     s->device_id = VIRTUALHERE_SERVER_DEVICE_ID;
 
