@@ -500,6 +500,17 @@ static void usb_uplink_cancel_ep(USBEndpoint* ep, void (*cancelled)(USBUplinkPac
     }
 }
 
+static void usb_uplink_cancel_control(USBDevice* dev)
+{
+    USBPacket* p = QTAILQ_FIRST(&dev->ep_ctl.queue);
+
+    if (p == NULL) { return; }
+
+    usb_cancel_packet(p);
+    p->status = USB_RET_IOERROR;
+    usb_uplink_packet_wake(p);
+}
+
 void usb_uplink_cancel(USBDevice* dev, void (*cancelled)(USBUplinkPacket* pkt))
 {
     unsigned int i;
@@ -508,6 +519,7 @@ void usb_uplink_cancel(USBDevice* dev, void (*cancelled)(USBUplinkPacket* pkt))
 
     BQL_LOCK_GUARD();
 
+    usb_uplink_cancel_control(dev);
     for (i = 0; i < USB_MAX_ENDPOINTS; i++) {
         usb_uplink_cancel_ep(&dev->ep_in[i], cancelled);
         usb_uplink_cancel_ep(&dev->ep_out[i], cancelled);
@@ -523,13 +535,14 @@ void usb_uplink_abort_endpoint(USBUplinkDevice* x, uint8_t ep_addr, void (*cance
 
     x->abort_gen[usb_uplink_ep_index(ep_addr)]++;
 
-    if (dev != NULL && (ep_addr & 0xF) != 0) {
-        USBEndpoint* ep;
-
+    if (dev != NULL) {
         BQL_LOCK_GUARD();
 
-        ep = usb_ep_get(dev, (ep_addr & USB_DIR_IN) ? USB_TOKEN_IN : USB_TOKEN_OUT, ep_addr & 0xF);
-        if (ep != NULL) { usb_uplink_cancel_ep(ep, cancelled); }
+        if ((ep_addr & 0xF) == 0) { usb_uplink_cancel_control(dev); }
+        else {
+            usb_uplink_cancel_ep(usb_ep_get(dev, (ep_addr & USB_DIR_IN) ? USB_TOKEN_IN : USB_TOKEN_OUT, ep_addr & 0xF),
+                                 cancelled);
+        }
     }
 
     usb_uplink_wake_all(x);
