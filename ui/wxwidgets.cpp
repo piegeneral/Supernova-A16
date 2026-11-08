@@ -404,8 +404,8 @@ public:
         std::vector<uint32_t> pixels;
     };
 
-    std::function<void(const wxSize&)> onModeChange;
-    std::function<void(bool)>          onGrabChange;
+    std::function<void(const wxSize&, bool)> onModeChange;
+    std::function<void(bool)>                onGrabChange;
 
     void setSurface(Framebuffer framebuffer)
     {
@@ -532,14 +532,14 @@ private:
         if (m_framebuffer.surface != nullptr) { CKIUIReleaseSurface(m_framebuffer.surface); }
 
         // Page flips switch the surface every frame, only a mode change resizes the window.
-        const double scale = GetContentScaleFactor();
-        const bool   changed =
-            next.width != m_framebuffer.width || next.height != m_framebuffer.height || scale != m_scale;
-        m_framebuffer = next;
-        m_scale       = scale;
+        const double scale    = GetContentScaleFactor();
+        const bool   resized  = next.width != m_framebuffer.width || next.height != m_framebuffer.height;
+        const bool   rescaled = scale != m_scale;
+        m_framebuffer         = next;
+        m_scale               = scale;
 
-        if (changed && m_framebuffer.width > 0 && m_framebuffer.height > 0 && onModeChange) {
-            onModeChange(logicalSize());
+        if ((resized || rescaled) && m_framebuffer.width > 0 && m_framebuffer.height > 0 && onModeChange) {
+            onModeChange(logicalSize(), resized);
         }
         Refresh(false);
     }
@@ -967,9 +967,9 @@ public:
         SetClientSize(m_guestSize);
         Center();
 
-        canvas->onModeChange = [this](const wxSize& logical)
+        canvas->onModeChange = [this](const wxSize& logical, bool resized)
         {
-            setGuestSize(logical);
+            setGuestSize(logical, resized);
             scheduleUIInfo();
         };
         canvas->onGrabChange = [this](bool grabbed) { SetTitle(makeTitle(grabbed)); };
@@ -1331,9 +1331,15 @@ private:
         const wxRect  before = GetRect();
         const wxPoint centre(before.x + before.width / 2, before.y + before.height / 2);
 
+        wxSize size = m_guestSize;
+        if (m_zoomToFit) {
+            const wxSize available = displayArea(this).GetSize() - (GetSize() - GetClientSize());
+            if (size.x > available.x || size.y > available.y) { size = fitAspect(available, m_guestSize); }
+        }
+
         m_adjusting = true;
         clearConstraints();
-        SetClientSize(m_guestSize);
+        SetClientSize(size);
         keepCentred(centre);
         m_adjusting = false;
         applyConstraints();
@@ -1348,9 +1354,9 @@ private:
         SetPosition(wxPoint(x, y));
     }
 
-    void setGuestSize(const wxSize& logical)
+    void setGuestSize(const wxSize& logical, bool resized)
     {
-        const bool keepSize = m_zoomToFit && GetClientSize() != m_guestSize;
+        const bool keepSize = m_zoomToFit && (!resized || GetClientSize() != m_guestSize);
         m_guestSize         = logical;
         if (keepSize) { snapToAspect(); }
         else {
