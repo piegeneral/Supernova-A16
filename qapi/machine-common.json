@@ -115,3 +115,15 @@
 ##
 { 'enum': 'KernelPatchset',
   'data': [ 'minimal', 'debug', 'full' ] }
+
+##
+# @KernelPatch:
+#
+# An optional kernel patch of an Apple machine, applied regardless of
+# the patchset.
+#
+# @usb-ncm: make the USB NCM function bring its interface up by itself
+#     and let its notifications wait for the host.
+##
+{ 'enum': 'KernelPatch',
+  'data': [ 'usb-ncm' ] }

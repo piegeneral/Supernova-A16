@@ -110,6 +110,7 @@ typedef struct
     bool           kaslr_off;
     AppleBootMode  boot_mode;
     KernelPatchset kernel_patchset;
+    uint64_t       kernel_patches;
 
     /// Set by `apple_iboot_reset`: the build version of the kernel it boots, or 0.
     uint32_t build_version;

@@ -23,7 +23,12 @@
 #include "hw/arm/iboot/patcher.h"
 #include "qapi/qapi-types-machine-common.h"
 
-void ck_patch_kernel(MachoHeader64* hdr, KernelPatchset patchset);
+/// `patches` is a bitmask of `KernelPatch` values.
+void ck_patch_kernel(MachoHeader64* hdr, KernelPatchset patchset, uint64_t patches);
+/// Parse a comma-separated list of `KernelPatch` names into a bitmask.
+bool ck_kernel_patches_parse(const char* names, uint64_t* patches, Error** errp);
+/// The comma-separated `KernelPatch` names in `patches`.
+char* ck_kernel_patches_format(uint64_t patches);
 /// Accept code-signature slot hash mismatches in TXM, so patched pages on SPTM kernels aren't killed.
 void ck_patch_txm(MachoHeader64* hdr);
 /// Let the sepOS kernel boot with a timebase other than 24 MHz.

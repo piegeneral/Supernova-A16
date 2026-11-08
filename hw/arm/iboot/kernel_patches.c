@@ -24,12 +24,14 @@
 #include "qapi-types-machine-common.h"
 #include "hw/arm/iboot/patcher.h"
 #include "qapi/error.h"
+#include "qapi/util.h"
 #include "qemu/bitops.h"
 #include "qemu/error-report.h"
 #include "system/hw_accel.h"
 
 #define NOP        (0xD503201F)
 #define MOV_W0_WZR (0x2A1F03E0)
+#define MOV_W0_1   (0x52800020)
 #define NOP_BYTES  0x1F, 0x20, 0x03, 0xD5
 #define RET        (0xD65F03C0)
 #define RET_BYTES  0xC0, 0x03, 0x5F, 0xD6
@@ -718,7 +720,8 @@ static vaddr ck_kp_find_cstring(CKPatcherRange* range, const char* sub)
     return 0;
 }
 
-static bool ck_kp_stub_func_by_string(CKPatcherRange* text, CKPatcherRange* strings, const char* name, const char* str)
+static bool ck_kp_stub_func_by_string(CKPatcherRange* text, CKPatcherRange* strings, const char* name, const char* str,
+                                      uint32_t mov_w0)
 {
     vaddr sva = ck_kp_find_cstring(strings, str);
     if (sva == 0) { return false; }
@@ -734,7 +737,7 @@ static bool ck_kp_stub_func_by_string(CKPatcherRange* text, CKPatcherRange* stri
             error_report("`%s`: failed to find function start", name);
             return false;
         }
-        stl_le_p(start, MOV_W0_WZR);
+        stl_le_p(start, mov_w0);
         stl_le_p(start + sizeof(uint32_t), RET);
         info_report("`%s` patch applied in `%s`.", name, text->name);
         return true;
@@ -765,11 +768,28 @@ static void ck_kp_image4_eval_patches(CKPatcherRange* text, CKPatcherRange* stri
                             sizeof(env_pattern), sizeof(uint32_t), 1, env_repl, NULL, 0xC, sizeof(env_repl));
 
     ck_kp_stub_func_by_string(text, strings, "bypass Image4 manifest signature and identity evaluation",
-                              "manifest evaluation: starting signature and identity evaluation");
+                              "manifest evaluation: starting signature and identity evaluation", MOV_W0_WZR);
     ck_kp_stub_func_by_string(text, strings, "bypass Image4 subsequent stage anti-replay",
-                              "manifest evaluation: attempting subsequent stage anti-replay policy");
+                              "manifest evaluation: attempting subsequent stage anti-replay policy", MOV_W0_WZR);
     ck_kp_stub_func_by_string(text, strings, "bypass Image4 payload signature evaluation",
-                              "payload evaluation: starting signature evaluation");
+                              "payload evaluation: starting signature evaluation", MOV_W0_WZR);
+}
+
+static void ck_kp_ncm_notify_timeout_patch(CKPatcherRange* range)
+{
+    static const uint8_t pattern[] = {
+        0x03, 0x00, 0x80, 0xD2,    // mov x3, #0
+        0x04, 0x00, 0x80, 0xD2,    // mov x4, #0
+        0x05, 0x00, 0x80, 0x52,    // mov w5, #0
+        0x00, 0x00, 0x00, 0x94,    // bl IOUSBDevicePipe::Write
+    };
+    static const uint8_t mask[] = {
+        0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0xFC,
+    };
+    QEMU_BUILD_BUG_ON(sizeof(pattern) != sizeof(mask));
+    static const uint8_t repl[] = {0x05, 0x00, 0x80, 0x12};    // mov w5, #-1
+    ck_patcher_find_replace(range, "wait for the host on USB NCM notifications", pattern, mask, sizeof(pattern),
+                            sizeof(uint32_t), 0, repl, NULL, 8, sizeof(repl));
 }
 
 static void ck_kp_cs_patches(CKPatcherRange* range)
@@ -1043,7 +1063,38 @@ static void ck_kp_apfs_snapshot_patch(CKPatcherRange* range)
                             sizeof(repl));
 }
 
-void ck_patch_kernel(MachoHeader64* hdr, KernelPatchset patchset)
+bool ck_kernel_patches_parse(const char* names, uint64_t* patches, Error** errp)
+{
+    g_auto(GStrv) list = g_strsplit(names, ",", -1);
+    uint64_t mask      = 0;
+
+    for (gchar** name = list; *name != NULL; ++name) {
+        int patch;
+
+        if (**name == '\0') { continue; }
+        patch = qapi_enum_parse(&KernelPatch_lookup, *name, -1, errp);
+        if (patch < 0) { return false; }
+        mask |= BIT_ULL(patch);
+    }
+
+    *patches = mask;
+    return true;
+}
+
+char* ck_kernel_patches_format(uint64_t patches)
+{
+    GString* names = g_string_new(NULL);
+
+    for (int patch = 0; patch < KERNEL_PATCH__MAX; ++patch) {
+        if ((patches & BIT_ULL(patch)) == 0) { continue; }
+        if (names->len != 0) { g_string_append_c(names, ','); }
+        g_string_append(names, KernelPatch_str(patch));
+    }
+
+    return g_string_free(names, false);
+}
+
+void ck_patch_kernel(MachoHeader64* hdr, KernelPatchset patchset, uint64_t patches)
 {
     MachoHeader64*             apfs_hdr        = NULL;
     g_autofree CKPatcherRange* apfs_text       = NULL;
@@ -1059,6 +1110,9 @@ void ck_patch_kernel(MachoHeader64* hdr, KernelPatchset patchset)
     g_autofree CKPatcherRange* kernel_text     = NULL;
     g_autofree CKPatcherRange* kernel_const    = NULL;
     g_autofree CKPatcherRange* kernel_ppltext  = NULL;
+    MachoHeader64*             ncm_hdr         = NULL;
+    g_autofree CKPatcherRange* ncm_text        = NULL;
+    g_autofree CKPatcherRange* ncm_cstring     = NULL;
 
     apfs_hdr  = ck_kp_find_image_header(hdr, "com.apple.filesystems.apfs");
     apfs_text = ck_kp_find_section_range(hdr, apfs_hdr, "__TEXT_EXEC", "__text");
@@ -1089,6 +1143,20 @@ void ck_patch_kernel(MachoHeader64* hdr, KernelPatchset patchset)
         image4_text    = ck_kp_find_section_range(hdr, image4_hdr, "__TEXT_EXEC", "__text");
         image4_cstring = ck_kp_find_section_range(hdr, image4_hdr, "__TEXT", "__cstring");
         if (image4_text != NULL) { ck_kp_image4_eval_patches(image4_text, image4_cstring); }
+    }
+
+    if (patches & BIT_ULL(KERNEL_PATCH_USB_NCM)) {
+        ncm_hdr = ck_kp_find_image_header(hdr, "com.apple.driver.AppleUSBDeviceNCM");
+    }
+    if (ncm_hdr != NULL) {
+        ncm_text    = ck_kp_find_section_range(hdr, ncm_hdr, "__TEXT_EXEC", "__text");
+        ncm_cstring = ck_kp_find_section_range(hdr, ncm_hdr, "__TEXT", "__cstring");
+        if (ncm_cstring == NULL) { ncm_cstring = ck_kp_find_section_range(hdr, hdr, "__TEXT", "__cstring"); }
+        if (ncm_text != NULL) {
+            ck_kp_stub_func_by_string(ncm_text, ncm_cstring, "self-configure USB NCM interfaces", "ncm-self-configure",
+                                      MOV_W0_1);
+            ck_kp_ncm_notify_timeout_patch(ncm_text);
+        }
     }
 
     kernel_text = ck_kp_get_kernel_section(hdr, "__TEXT_EXEC", "__text");
@@ -1184,7 +1252,7 @@ void ck_patch_txm(MachoHeader64* hdr)
                             sizeof(uint32_t), 1, cs_repl, NULL, 4, sizeof(cs_repl));
 
     ck_kp_stub_func_by_string(text, strings, "img4 manifest signature and identity evaluation bypass (TXM)",
-                              "manifest evaluation: starting signature and identity evaluation");
+                              "manifest evaluation: starting signature and identity evaluation", MOV_W0_WZR);
 }
 
 /// Patch `buffer` and find the span that changed; returns false if nothing did.
