@@ -519,6 +519,7 @@ MachoHeader64* apple_boot_load_kernel_data(const char* filename, uint8_t* file_d
 
     header = apple_boot_parse_macho(data, len);
     g_free(data);
+    if (header == NULL) { error_setg(&error_fatal, "`%s` is not a valid Mach-O", filename); }
     return header;
 }
 
@@ -542,6 +543,7 @@ MachoHeader64* apple_boot_load_monitor_data(const char* filename, uint8_t* file_
 
     header = apple_boot_parse_macho(data, len);
     g_free(data);
+    if (header == NULL) { error_setg(&error_fatal, "`%s` is not a valid Mach-O", filename); }
     return header;
 }
 
@@ -556,7 +558,7 @@ MachoHeader64* apple_boot_parse_macho(uint8_t* data, uint32_t len)
     int               i;
 
     header = (MachoHeader64*)data;
-    assert_cmphex(header->magic, ==, MACH_MAGIC_64);
+    if (header->magic != MACH_MAGIC_64) { return NULL; }
 
     apple_boot_get_kc_bounds(header, &text_base, &kc_base, &kc_end, NULL, NULL);
     assert_cmphex(kc_base, <, kc_end);
