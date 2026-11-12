@@ -1117,42 +1117,50 @@ static void ssc_provision_store(AppleSEPSSCState* ssc)
     hkdf_sha256(0, NULL, strlen("Counter block MAC key"), (uint8_t*)"Counter block MAC key", sizeof(root), root,
                 mac_key);
 
-    for (size_t slot = 1; slot <= ARRAY_SIZE(ssc_provision_blocks); slot++) {
+    for (size_t slot = 1; slot <= 0x48; slot++) {
         uint64_t data_off = slot * CMD_METADATA_DATA_PAYLOAD_LENGTH * SSC_REQUEST_MAX_COPIES;
         uint8_t  block[CMD_METADATA_DATA_PAYLOAD_LENGTH] = {0};
         uint8_t* tag;
 
-        stl_le_p(&block[0], ssc_provision_blocks[slot - 1].counter);
-        block[4] = slot;
-        stl_le_p(&block[5], ssc_provision_blocks[slot - 1].generation);
-        hmac_sha256_set_key(&ctx, sizeof(mac_key), mac_key);
-        if (slot <= 2) {
-            stw_le_p(&block[0x1e], crc_ccitt_false(0xffff, block, 0x1e));
-            qemu_guest_getrandom_nofail(&block[0x20], 0x10);
-            hmac_sha256_update(&ctx, 0x30, block);
-            tag = &block[0x30];
-        }
-        else {
-            stw_le_p(&block[0x1e], crc_ccitt_false(0xffff, block, 0xe));
-            for (int i = 0x20; i < CMD_METADATA_DATA_PAYLOAD_LENGTH; i += 4) {
-                stl_le_p(&block[i], ssc_provision_blocks[slot - 1].payload_word);
+        if (slot <= ARRAY_SIZE(ssc_provision_blocks)) {
+            stl_le_p(&block[0], ssc_provision_blocks[slot - 1].counter);
+            block[4] = slot;
+            stl_le_p(&block[5], ssc_provision_blocks[slot - 1].generation);
+            hmac_sha256_set_key(&ctx, sizeof(mac_key), mac_key);
+            if (slot <= 2) {
+                stw_le_p(&block[0x1e], crc_ccitt_false(0xffff, block, 0x1e));
+                qemu_guest_getrandom_nofail(&block[0x20], 0x10);
+                hmac_sha256_update(&ctx, 0x30, block);
+                tag = &block[0x30];
             }
-            hmac_sha256_update(&ctx, 0xe, block);
-            hmac_sha256_update(&ctx, 0x22, &block[0x1e]);
-            tag = &block[0xe];
-        }
+            else {
+                stw_le_p(&block[0x1e], crc_ccitt_false(0xffff, block, 0xe));
+                for (int i = 0x20; i < CMD_METADATA_DATA_PAYLOAD_LENGTH; i += 4) {
+                    stl_le_p(&block[i], ssc_provision_blocks[slot - 1].payload_word);
+                }
+                hmac_sha256_update(&ctx, 0xe, block);
+                hmac_sha256_update(&ctx, 0x22, &block[0x1e]);
+                tag = &block[0xe];
+            }
 #if NETTLE_VERSION_MAJOR >= 4
-        hmac_sha256_digest(&ctx, digest);
+            hmac_sha256_digest(&ctx, digest);
 #else
-        hmac_sha256_digest(&ctx, sizeof(digest), digest);
+            hmac_sha256_digest(&ctx, sizeof(digest), digest);
 #endif
-        memcpy(tag, digest, 0x10);
+            memcpy(tag, digest, 0x10);
+        } else {
+            stl_le_p(&block[0], 0x02);
+            stw_le_p(&block[0x1e], crc_ccitt_false(0xffff, block, 0x1e));
+        }
 
         for (int copy = 0; copy < SSC_REQUEST_MAX_COPIES; copy++) {
             memcpy(ssc->store + data_off + copy * CMD_METADATA_DATA_PAYLOAD_LENGTH, block,
                    CMD_METADATA_DATA_PAYLOAD_LENGTH);
         }
-        memcpy(ssc->store + SSC_STORE_KEYS_OFFSET + slot * KBKDF_KEY_KEY_LENGTH, sp_key, KBKDF_KEY_KEY_LENGTH);
+        // also seems to work without the "if", but to be precise.
+        if (slot <= ARRAY_SIZE(ssc_provision_blocks)) {
+            memcpy(ssc->store + SSC_STORE_KEYS_OFFSET + slot * KBKDF_KEY_KEY_LENGTH, sp_key, KBKDF_KEY_KEY_LENGTH);
+        }
     }
 }
 
