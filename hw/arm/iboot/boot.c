@@ -547,6 +547,35 @@ MachoHeader64* apple_boot_load_monitor_data(const char* filename, uint8_t* file_
     return header;
 }
 
+static bool apple_boot_get_fat_arm64_slice(uint8_t** data, uint32_t* len)
+{
+    const MachoFatHeader* fat  = (const MachoFatHeader*)*data;
+    const MachoFatArch*   arch = (const MachoFatArch*)(fat + 1);
+    uint32_t              n_arch;
+    uint32_t              offset;
+    uint32_t              size;
+    uint32_t              i;
+
+    if (*len < sizeof(*fat)) { return false; }
+
+    n_arch = be32_to_cpu(fat->n_arch);
+    if (n_arch > (*len - sizeof(*fat)) / sizeof(*arch)) { return false; }
+
+    for (i = 0; i < n_arch; i++, arch++) {
+        if (be32_to_cpu(arch->cpu_type) != CPU_TYPE_ARM64) { continue; }
+
+        offset = be32_to_cpu(arch->offset);
+        size   = be32_to_cpu(arch->size);
+        if (offset > *len || size > *len - offset) { return false; }
+
+        *data += offset;
+        *len   = size;
+        return true;
+    }
+
+    return false;
+}
+
 MachoHeader64* apple_boot_parse_macho(uint8_t* data, uint32_t len)
 {
     uint8_t*          phys_base;
@@ -556,6 +585,8 @@ MachoHeader64* apple_boot_parse_macho(uint8_t* data, uint32_t len)
     vaddr             kc_base;
     vaddr             kc_end;
     int               i;
+
+    if (be32_to_cpu(*(uint32_t*)data) == FAT_MAGIC && !apple_boot_get_fat_arm64_slice(&data, &len)) { return NULL; }
 
     header = (MachoHeader64*)data;
     if (header->magic != MACH_MAGIC_64) { return NULL; }

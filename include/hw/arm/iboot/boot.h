@@ -167,6 +167,26 @@ typedef struct
 #define MH_EXECUTE    (0x2)
 #define MH_FILESET    (0xC)
 
+#define FAT_MAGIC      (0xCAFEBABEu)
+#define CPU_TYPE_ARM64 (0x0100000Cu)
+
+/// Big-endian.
+typedef struct
+{
+    uint32_t magic;
+    uint32_t n_arch;
+} MachoFatHeader;
+
+/// Big-endian.
+typedef struct
+{
+    uint32_t cpu_type;
+    uint32_t cpu_subtype;
+    uint32_t offset;
+    uint32_t size;
+    uint32_t align;
+} MachoFatArch;
+
 typedef struct
 {
     uint32_t                   magic;
