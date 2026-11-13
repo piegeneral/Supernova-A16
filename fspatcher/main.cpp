@@ -435,6 +435,7 @@ namespace
         Patcher&                  patcher;
         FileRef                   file;
         std::vector<std::uint8_t> data;
+        std::streamoff            base{0};
         std::size_t               offset_size{0};
         std::size_t               ref_size{0};
         std::size_t               offset_table{0};
@@ -485,13 +486,15 @@ namespace
             if (this->ascii_string(index).empty()) { throw std::runtime_error("not an ASCII string"); }
             const auto                      obj = this->object(index);
             const std::vector<std::uint8_t> underscores(obj.count, '_');
-            this->patcher.write(this->file, std::streamoff(obj.pos), underscores.data(), underscores.size());
+            this->patcher.write(this->file, this->base + std::streamoff(obj.pos), underscores.data(),
+                                underscores.size());
         }
 
     public:
-        static constexpr std::array<const char*, 2> PATHS{
+        static constexpr std::array<const char*, 3> PATHS = {
             "/System/Library/xpc/launchd.plist",
-            "/System/Library/Caches/com.apple.xpc.launchd/mrm.plist",    // iOS <=13
+            "/System/Library/Caches/com.apple.xpc.launchd/mrm.plist",    // iOS 13.x
+            "/System/Library/Caches/com.apple.xpcd/xpcd_cache.dylib",    // iOS <=13.0
         };
 
         static auto sig_path(const char* path) -> std::string { return std::string(path) + ".sig"; }
@@ -501,9 +504,17 @@ namespace
             file(storage, path)
         {
             auto stream = this->file.open();
-            stream.seekg(0, std::ios::end);
-            this->data.resize(std::size_t(stream.tellg()));
-            read_stream(seek_stream(stream, 0), this->data.data(), std::streamsize(this->data.size()));
+            if (read_u32_le(seek_stream(stream, 0)) == MH_MAGIC_64) {
+                const MachHeader header(seek_stream(stream, 0));
+                const auto&      sect = header.find_section("__TEXT", "__xpcd_cache");
+                this->base            = sect.file_off;
+                this->data.resize(sect.vm_size);
+            }
+            else {
+                stream.seekg(0, std::ios::end);
+                this->data.resize(std::size_t(stream.tellg()));
+            }
+            read_stream(seek_stream(stream, this->base), this->data.data(), std::streamsize(this->data.size()));
             if (this->data.size() < 40
                 || std::string_view(reinterpret_cast<const char*>(this->data.data()), 8) != "bplist00")
             {
@@ -519,7 +530,7 @@ namespace
 
         void apply()
         {
-            static constexpr std::array<std::string_view, 8> LABELS{
+            static constexpr std::array<std::string_view, 7> LABELS = {
                 "com.apple.CommCenter", "com.apple.CommCenterMobileHelper", "com.apple.CommCenterRootHelper",
                 "com.apple.locationd",  "com.apple.voicemail.vmd",          "com.apple.bluetoothd",
                 "com.apple.nfcd",
@@ -548,19 +559,21 @@ namespace
 
         static void apply(Storage& storage, Patcher& patcher)
         {
-            try {
-                LaunchdPatches(storage, patcher, PATHS[0]).apply();
-                patcher.sign_detached(FileRef(storage, PATHS[0]), FileRef(storage, sig_path(PATHS[0])));
-            }
-            catch (const std::exception& e) {
+            std::string errors;
+            for (const auto* path : PATHS) {
                 try {
-                    LaunchdPatches(storage, patcher, PATHS[1]).apply();
-                    patcher.sign_detached(FileRef(storage, PATHS[1]), FileRef(storage, sig_path(PATHS[1])));
+                    LaunchdPatches patches(storage, patcher, path);
+                    patches.apply();
+                    if (patches.base == 0) {
+                        patcher.sign_detached(FileRef(storage, path), FileRef(storage, sig_path(path)));
+                    }
+                    return;
                 }
-                catch (const std::exception& e_old) {
-                    throw std::runtime_error(std::string(e.what()) + "; " + e_old.what());
+                catch (const std::exception& e) {
+                    errors += std::string(errors.empty() ? "" : "; ") + e.what();
                 }
             }
+            throw std::runtime_error(errors);
         }
     };
 
