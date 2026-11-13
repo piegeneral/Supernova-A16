@@ -66,12 +66,15 @@
 #define APFS_INO_EXT_TYPE_DSTREAM (8)
 #define APFS_FILE_EXTENT_LEN_MASK (0x00FFFFFFFFFFFFFFULL)
 
-#define APFS_XATTR_DATA_STREAM   (1 << 0)
-#define APFS_XATTR_DATA_EMBEDDED (1 << 1)
-#define APFS_RSRC_XATTR          "com.apple.ResourceFork"
+#define APFS_XATTR_DATA_STREAM       (1 << 0)
+#define APFS_XATTR_DATA_EMBEDDED     (1 << 1)
+#define APFS_XATTR_MAX_EMBEDDED_SIZE (3804)
+#define APFS_RSRC_XATTR              "com.apple.ResourceFork"
 
 #define DECMPFS_XATTR              "com.apple.decmpfs"
 #define DECMPFS_MAGIC              (0x636D7066)    // 'fpmc', little-endian on disk
+#define DECMPFS_HEADER_SIZE        (16)
+#define DECMPFS_TYPE_ZLIB_ATTR     (3)
 #define DECMPFS_TYPE_ZLIB_RSRC     (4)
 #define DECMPFS_TYPE_LZBITMAP_RSRC (14)
 #define DECMPFS_CHUNK_SIZE         (64 * KiB)
@@ -215,6 +218,8 @@ typedef struct
     uint32_t       key_len;
     const uint8_t* val;
     uint32_t       val_len;
+    uint64_t       paddr;
+    uint32_t       val_off;
 } ApfsEntry;
 
 /// Returns <0 on error, 0 to continue the walk and >0 to stop it.
@@ -236,7 +241,9 @@ typedef struct
     bool        found;
     uint16_t    flags;
     uint16_t    len;
-    uint8_t     data[48];
+    uint8_t     data[APFS_XATTR_MAX_EMBEDDED_SIZE];
+    uint64_t    paddr;
+    uint32_t    data_off;
 } ApfsXattrLookup;
 
 typedef struct
@@ -264,6 +271,10 @@ struct ApfsFile
     uint32_t compression_type;
     uint64_t chunk_table;
     uint32_t chunk_count;
+    uint8_t* attr_data;
+    uint64_t attr_paddr;
+    uint32_t attr_off;
+    uint32_t attr_len;
     struct
     {
         uint8_t* data;
@@ -468,7 +479,9 @@ static int apfs_fs_walk(ApfsContext* ctx, uint64_t node_oid, uint16_t max_level,
 
         if (le16_to_cpu(hdr->level) == 0) {
             if (key_order == order) {
-                ret = fn(opaque, &entry, errp);
+                entry.paddr   = paddr;
+                entry.val_off = entry.val - node;
+                ret           = fn(opaque, &entry, errp);
                 if (ret != 0) { return ret; }
             }
             continue;
@@ -636,7 +649,9 @@ static int apfs_xattr_lookup_fn(void* opaque, const ApfsEntry* entry, Error** er
     if (4 + (uint32_t)lookup->len > entry->val_len) { goto corrupt; }
 
     memcpy(lookup->data, entry->val + 4, MIN(lookup->len, sizeof(lookup->data)));
-    lookup->found = true;
+    lookup->paddr    = entry->paddr;
+    lookup->data_off = entry->val_off + 4;
+    lookup->found    = true;
     return 1;
 
 corrupt:
@@ -823,10 +838,13 @@ static bool apfs_open_compressed(ApfsContext* ctx, uint64_t ino, const char* pat
     ApfsXattrLookup rsrc    = {.name = APFS_RSRC_XATTR, .name_len = strlen(APFS_RSRC_XATTR)};
     uint8_t         rsrc_hdr[16];
     uint64_t        size;
+    uLongf          dst_len;
     uint32_t        i;
 
     if (!apfs_lookup_xattr(ctx, ino, path, &decmpfs, errp)) { return false; }
-    if (!(decmpfs.flags & APFS_XATTR_DATA_EMBEDDED) || decmpfs.len < 16) {
+    if (!(decmpfs.flags & APFS_XATTR_DATA_EMBEDDED) || decmpfs.len < DECMPFS_HEADER_SIZE
+        || decmpfs.len > sizeof(decmpfs.data))
+    {
         error_setg(errp, "`%s` has a corrupt decmpfs attribute", path);
         return false;
     }
@@ -836,6 +854,7 @@ static bool apfs_open_compressed(ApfsContext* ctx, uint64_t ino, const char* pat
     }
     file->compression_type = ldl_le_p(decmpfs.data + 4);
     switch (file->compression_type) {
+        case DECMPFS_TYPE_ZLIB_ATTR    :
         case DECMPFS_TYPE_ZLIB_RSRC    :
         case DECMPFS_TYPE_LZBITMAP_RSRC: break;
         default:
@@ -843,6 +862,31 @@ static bool apfs_open_compressed(ApfsContext* ctx, uint64_t ino, const char* pat
             return false;
     }
     size = ldq_le_p(decmpfs.data + 8);
+
+    if (file->compression_type == DECMPFS_TYPE_ZLIB_ATTR) {
+        file->compressed = true;
+        file->size       = size;
+        file->attr_paddr = decmpfs.paddr;
+        file->attr_off   = decmpfs.data_off + DECMPFS_HEADER_SIZE;
+        file->attr_len   = decmpfs.len - DECMPFS_HEADER_SIZE;
+        file->attr_data  = g_malloc(size);
+        if (file->attr_len > 0 && (decmpfs.data[DECMPFS_HEADER_SIZE] & 0x0F) == 0x0F) {
+            if (file->attr_len - 1 < size) {
+                error_setg(errp, "`%s` decmpfs attribute is truncated", path);
+                return false;
+            }
+            memcpy(file->attr_data, decmpfs.data + DECMPFS_HEADER_SIZE + 1, size);
+            return true;
+        }
+        dst_len = size;
+        if (uncompress(file->attr_data, &dst_len, decmpfs.data + DECMPFS_HEADER_SIZE, file->attr_len) != Z_OK
+            || dst_len != size)
+        {
+            error_setg(errp, "`%s` decmpfs attribute failed to decompress", path);
+            return false;
+        }
+        return true;
+    }
 
     // The value is a j_xattr_dstream_t: the stream's object ID, then its j_dstream_t starting with the size.
     if (!apfs_lookup_xattr(ctx, ino, path, &rsrc, errp)) { return false; }
@@ -962,6 +1006,7 @@ void apfs_file_free(ApfsFile* file)
     uint32_t i;
 
     for (i = 0; i < DECMPFS_CACHE_SLOTS; i++) { g_free(file->cache[i].data); }
+    g_free(file->attr_data);
     g_array_unref(file->extents);
     g_free(file);
 }
@@ -1189,6 +1234,43 @@ static bool apfs_chunk_write(ApfsFile* file, uint32_t idx, const uint8_t* in, ui
     return apfs_chunk_put(file, idx, off, comp, comp_len, errp);
 }
 
+static bool apfs_attr_write(ApfsFile* file, uint64_t off, uint64_t len, const uint8_t* buf, Error** errp)
+{
+    g_autofree uint8_t* data = g_memdup2(file->attr_data, file->size);
+    g_autofree uint8_t* comp = NULL;
+    uLongf              comp_len;
+    uint8_t             block[APFS_BLOCK_SIZE];
+
+    memcpy(data + off, buf, len);
+
+    comp_len = compressBound(file->size);
+    comp     = g_malloc(comp_len);
+    if (compress2(comp, &comp_len, data, file->size, Z_BEST_COMPRESSION) != Z_OK) {
+        error_setg(errp, "APFS decmpfs attribute failed to compress");
+        return false;
+    }
+
+    if (!apfs_dev_io(&file->dev, file->attr_paddr * APFS_BLOCK_SIZE, APFS_BLOCK_SIZE, block, false, errp)) {
+        return false;
+    }
+
+    if (comp_len > file->attr_len) {
+        error_setg(errp, "APFS decmpfs attribute no longer fits in 0x%x bytes, cannot patch in place", file->attr_len);
+        return false;
+    }
+
+    memcpy(block + file->attr_off, comp, comp_len);
+    memset(block + file->attr_off + comp_len, 0, file->attr_len - comp_len);
+
+    stq_le_p(block, apfs_fletcher64(block));
+    if (!apfs_dev_io(&file->dev, file->attr_paddr * APFS_BLOCK_SIZE, APFS_BLOCK_SIZE, block, true, errp)) {
+        return false;
+    }
+
+    memcpy(file->attr_data + off, buf, len);
+    return true;
+}
+
 static uint8_t* apfs_chunk_get(ApfsFile* file, uint32_t idx, uint64_t len, Error** errp)
 {
     uint32_t victim = 0;
@@ -1228,6 +1310,12 @@ static bool apfs_file_io(ApfsFile* file, uint64_t off, uint64_t len, uint8_t* bu
     if (off > file->size || len > file->size - off) {
         error_setg(errp, "APFS file access at 0x%" PRIx64 "+0x%" PRIx64 " is out of bounds", off, len);
         return false;
+    }
+
+    if (file->compression_type == DECMPFS_TYPE_ZLIB_ATTR) {
+        if (write) { return apfs_attr_write(file, off, len, buf, errp); }
+        memcpy(buf, file->attr_data + off, len);
+        return true;
     }
 
     for (pos = off; pos < end; pos += n) {
