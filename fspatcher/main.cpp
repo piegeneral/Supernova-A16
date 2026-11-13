@@ -351,7 +351,8 @@ namespace
             const auto objc_alloc_init = this->objc_image.resolve_sym("_objc_alloc_init");
             const auto nu_sw_renderer  = this->image.resolve_objc_class("NUSoftwareRenderer");
             auto       address = this->image.resolve_sym("-[NUDevice_iOS _newRendererWithCIContextOptions:error:]",
-                                                         "-[NUDevice_iOS _newRendererWithOptions:error:]");
+                                                         "-[NUDevice_iOS _newRendererWithOptions:error:]",
+                                                         "-[NUDevice_iOS _newRendererWithOptions:]");
             this->assembler.write_adrp_add_incr(this->image.file, this->image.header, address, nu_sw_renderer,
                                                 GPReg::R0);
             this->assembler.write_adrp_add_incr(this->image.file, this->image.header, address, objc_alloc_init,
