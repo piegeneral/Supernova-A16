@@ -21,22 +21,22 @@ static inline void bswap32s(uint32_t* s) { *s = __builtin_bswap32(*s); }
 static inline void bswap64s(uint64_t* s) { *s = __builtin_bswap64(*s); }
 
 #if HOST_BIG_ENDIAN
-    #define be_bswap(v, size) (v)
-    #define le_bswap(v, size) glue(__builtin_bswap, size)(v)
-    #define be_bswap24(v)     (v)
-    #define le_bswap24(v)     bswap24(v)
-    #define be_bswaps(v, size)
+    #define be_bswap(v, size)  (v)
+    #define le_bswap(v, size)  glue(__builtin_bswap, size)(v)
+    #define be_bswap24(v)      (v)
+    #define le_bswap24(v)      bswap24(v)
+    #define be_bswaps(p, size) ((void)(p))
     #define le_bswaps(p, size)                    \
         do {                                      \
             *p = glue(__builtin_bswap, size)(*p); \
         }                                         \
         while (0)
 #else
-    #define le_bswap(v, size) (v)
-    #define be_bswap24(v)     bswap24(v)
-    #define le_bswap24(v)     (v)
-    #define be_bswap(v, size) glue(__builtin_bswap, size)(v)
-    #define le_bswaps(v, size)
+    #define le_bswap(v, size)  (v)
+    #define be_bswap24(v)      bswap24(v)
+    #define le_bswap24(v)      (v)
+    #define be_bswap(v, size)  glue(__builtin_bswap, size)(v)
+    #define le_bswaps(p, size) ((void)(p))
     #define be_bswaps(p, size)                    \
         do {                                      \
             *p = glue(__builtin_bswap, size)(*p); \
@@ -122,7 +122,7 @@ CPU_CONVERT(le, 64, uint64_t)
 #undef CPU_CONVERT
 
 /*
- * Same as cpu_to_le{16,32,64}, except that gcc will figure the result is
+ * Same as cpu_to_{le,be}{16,32,64}, except that gcc will figure the result is
  * a compile-time constant if you pass in a constant.  So this can be
  * used to initialize static variables.
  */
@@ -136,10 +136,22 @@ CPU_CONVERT(le, 64, uint64_t)
         ((((_x) & 0x000000ffU) << 24) | (((_x) & 0x0000ff00U) << 8) | (((_x) & 0x00ff0000U) >> 8) \
          | (((_x) & 0xff000000U) >> 24))
     #define const_le16(_x) ((((_x) & 0x00ff) << 8) | (((_x) & 0xff00) >> 8))
+    #define const_be64(_x) (_x)
+    #define const_be32(_x) (_x)
+    #define const_be16(_x) (_x)
 #else
     #define const_le64(_x) (_x)
     #define const_le32(_x) (_x)
     #define const_le16(_x) (_x)
+    #define const_be64(_x)                                                                  \
+        ((((_x) & 0x00000000000000ffULL) << 56) | (((_x) & 0x000000000000ff00ULL) << 40)    \
+         | (((_x) & 0x0000000000ff0000ULL) << 24) | (((_x) & 0x00000000ff000000ULL) << 8)   \
+         | (((_x) & 0x000000ff00000000ULL) >> 8) | (((_x) & 0x0000ff0000000000ULL) >> 24)   \
+         | (((_x) & 0x00ff000000000000ULL) >> 40) | (((_x) & 0xff00000000000000ULL) >> 56))
+    #define const_be32(_x)                                                                        \
+        ((((_x) & 0x000000ffU) << 24) | (((_x) & 0x0000ff00U) << 8) | (((_x) & 0x00ff0000U) >> 8) \
+         | (((_x) & 0xff000000U) >> 24))
+    #define const_be16(_x) ((((_x) & 0x00ff) << 8) | (((_x) & 0xff00) >> 8))
 #endif
 
 /* unaligned/endian-independent pointer access */
@@ -147,20 +159,15 @@ CPU_CONVERT(le, 64, uint64_t)
 /*
  * the generic syntax is:
  *
- * load: ld{type}{sign}{size}_{endian}_p(ptr)
+ * load: ld{sign}{size}_{endian}_p(ptr)
  *
- * store: st{type}{size}_{endian}_p(ptr, val)
- *
- * Note there are small differences with the softmmu access API!
- *
- * type is:
- * (empty): integer access
- *   f    : float access
+ * store: st{size}_{endian}_p(ptr, val)
  *
  * sign is:
- * (empty): for 32 or 64 bit sizes (including floats and doubles)
+ * (empty): for 24, 32 or 64 bit sizes
  *   u    : unsigned
  *   s    : signed
+ * (ldl returns a sign-extended int; ldul returns a uint32_t.)
  *
  * size is:
  *   b: 8 bits
@@ -173,13 +180,13 @@ CPU_CONVERT(le, 64, uint64_t)
  *   he   : host endian
  *   be   : big endian
  *   le   : little endian
- *   te   : target endian
+ * (empty): target endian, as ld{sign}{size}_p(ptr) / st{size}_p(ptr, val)
  * (except for byte accesses, which have no endian infix).
  *
  * In all cases these functions take a host pointer.
- * For accessors that take a guest address rather than a
- * host address, see the cpu_{ld,st}_* accessors defined in
- * cpu_ldst.h.
+ * For accessors that take a guest physical address rather than a
+ * host address, see the address_space_{ld,st}* and {ld,st}*_phys
+ * accessors in system/memory.h.
  *
  * For cases where the size to be used is not fixed at compile time,
  * there are
@@ -187,13 +194,13 @@ CPU_CONVERT(le, 64, uint64_t)
  * which stores @val to @ptr as an @endian-order number @sz bytes in size
  * and
  *  ldn_{endian}_p(ptr, sz)
- * which loads @sz bytes from @ptr as an unsigned @endian-order number
+ * which loads @sz (1, 2, 3, 4 or 8) bytes from @ptr as an unsigned @endian-order number
  * and returns it in a uint64_t.
  */
 
-static inline int ldub_p(const void* ptr) { return *(uint8_t*)ptr; }
+static inline int ldub_p(const void* ptr) { return *(const uint8_t*)ptr; }
 
-static inline int ldsb_p(const void* ptr) { return *(int8_t*)ptr; }
+static inline int ldsb_p(const void* ptr) { return *(const int8_t*)ptr; }
 
 static inline void stb_p(void* ptr, uint8_t v) { *(uint8_t*)ptr = v; }
 
@@ -223,11 +230,25 @@ static inline int ldsw_he_p(const void* ptr)
 
 static inline void stw_he_p(void* ptr, uint16_t v) { __builtin_memcpy(ptr, &v, sizeof(v)); }
 
-static inline void st24_he_p(void* ptr, uint32_t v) { __builtin_memcpy(ptr, &v, 3); }
+static inline uint32_t ld24_he_p(const void* ptr)
+{
+    uint32_t r = 0;
+    __builtin_memcpy((uint8_t*)&r + HOST_BIG_ENDIAN, ptr, 3);
+    return r;
+}
+
+static inline void st24_he_p(void* ptr, uint32_t v) { __builtin_memcpy(ptr, (uint8_t*)&v + HOST_BIG_ENDIAN, 3); }
 
 static inline int ldl_he_p(const void* ptr)
 {
     int32_t r;
+    __builtin_memcpy(&r, ptr, sizeof(r));
+    return r;
+}
+
+static inline uint32_t ldul_he_p(const void* ptr)
+{
+    uint32_t r;
     __builtin_memcpy(&r, ptr, sizeof(r));
     return r;
 }
@@ -247,7 +268,11 @@ static inline int lduw_le_p(const void* ptr) { return (uint16_t)le_bswap(lduw_he
 
 static inline int ldsw_le_p(const void* ptr) { return (int16_t)le_bswap(lduw_he_p(ptr), 16); }
 
+static inline uint32_t ld24_le_p(const void* ptr) { return le_bswap24(ld24_he_p(ptr)); }
+
 static inline int ldl_le_p(const void* ptr) { return le_bswap(ldl_he_p(ptr), 32); }
+
+static inline uint32_t ldul_le_p(const void* ptr) { return le_bswap(ldul_he_p(ptr), 32); }
 
 static inline uint64_t ldq_le_p(const void* ptr) { return le_bswap(ldq_he_p(ptr), 64); }
 
@@ -263,7 +288,11 @@ static inline int lduw_be_p(const void* ptr) { return (uint16_t)be_bswap(lduw_he
 
 static inline int ldsw_be_p(const void* ptr) { return (int16_t)be_bswap(lduw_he_p(ptr), 16); }
 
+static inline uint32_t ld24_be_p(const void* ptr) { return be_bswap24(ld24_he_p(ptr)); }
+
 static inline int ldl_be_p(const void* ptr) { return be_bswap(ldl_he_p(ptr), 32); }
+
+static inline uint32_t ldul_be_p(const void* ptr) { return be_bswap(ldul_he_p(ptr), 32); }
 
 static inline uint64_t ldq_be_p(const void* ptr) { return be_bswap(ldq_he_p(ptr), 64); }
 
@@ -277,9 +306,9 @@ static inline void stq_be_p(void* ptr, uint64_t v) { stq_he_p(ptr, be_bswap(v, 6
 
 static inline unsigned long leul_to_cpu(unsigned long v)
 {
-#if HOST_LONG_BITS == 32
+#if __SIZEOF_LONG__ == 4
     return le_bswap(v, 32);
-#elif HOST_LONG_BITS == 64
+#elif __SIZEOF_LONG__ == 8
     return le_bswap(v, 64);
 #else
     #error Unknown sizeof long
@@ -293,6 +322,7 @@ static inline unsigned long leul_to_cpu(unsigned long v)
         switch (sz) {                                               \
             case 1 : stb_p(ptr, v); break;                          \
             case 2 : stw_##END##_p(ptr, v); break;                  \
+            case 3 : st24_##END##_p(ptr, v); break;                 \
             case 4 : stl_##END##_p(ptr, v); break;                  \
             case 8 : stq_##END##_p(ptr, v); break;                  \
             default: assert_not_reached();                          \
@@ -303,7 +333,8 @@ static inline unsigned long leul_to_cpu(unsigned long v)
         switch (sz) {                                               \
             case 1 : return ldub_p(ptr);                            \
             case 2 : return lduw_##END##_p(ptr);                    \
-            case 4 : return (uint32_t)ldl_##END##_p(ptr);           \
+            case 3 : return ld24_##END##_p(ptr);                    \
+            case 4 : return ldul_##END##_p(ptr);                    \
             case 8 : return ldq_##END##_p(ptr);                     \
             default: assert_not_reached();                          \
         }                                                           \
@@ -317,6 +348,8 @@ DO_STN_LDN_P(be)
 
 #undef le_bswap
 #undef be_bswap
+#undef le_bswap24
+#undef be_bswap24
 #undef le_bswaps
 #undef be_bswaps
 
@@ -334,7 +367,11 @@ static inline int lduw_p(const void* ptr) { LOAD_IMPL(uw, ptr); }
 
 static inline int ldsw_p(const void* ptr) { LOAD_IMPL(sw, ptr); }
 
+static inline uint32_t ld24_p(const void* ptr) { LOAD_IMPL(24, ptr); }
+
 static inline int ldl_p(const void* ptr) { LOAD_IMPL(l, ptr); }
+
+static inline uint32_t ldul_p(const void* ptr) { LOAD_IMPL(ul, ptr); }
 
 static inline uint64_t ldq_p(const void* ptr) { LOAD_IMPL(q, ptr); }
 
@@ -353,6 +390,8 @@ static inline uint64_t ldn_p(const void* ptr, int sz) { LOAD_IMPL(n, ptr, sz); }
     while (0)
 
 static inline void stw_p(void* ptr, uint16_t v) { STORE_IMPL(w, ptr, v); }
+
+static inline void st24_p(void* ptr, uint32_t v) { STORE_IMPL(24, ptr, v); }
 
 static inline void stl_p(void* ptr, uint32_t v) { STORE_IMPL(l, ptr, v); }
 
