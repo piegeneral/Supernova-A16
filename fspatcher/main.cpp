@@ -489,14 +489,23 @@ namespace
         }
 
     public:
-        static constexpr std::array<const char*, 2> PATHS{
+        static constexpr std::array<const char*, 2> PATHS = {
             "/System/Library/xpc/launchd.plist",
             "/System/Library/Caches/com.apple.xpc.launchd/mrm.plist",    // iOS <=13
         };
 
+        static constexpr std::array<std::string_view, 7> LABELS = {
+            "com.apple.CommCenter", "com.apple.CommCenterMobileHelper", "com.apple.CommCenterRootHelper",
+            "com.apple.locationd",  "com.apple.voicemail.vmd",          "com.apple.bluetoothd",
+            "com.apple.nfcd",
+        };
+
         static auto sig_path(const char* path) -> std::string { return std::string(path) + ".sig"; }
 
-        LaunchdPatches(Storage& storage, Patcher& patcher, const char* path) :
+        static auto daemon_path(const std::string_view label) -> std::string
+        { return "/System/Library/LaunchDaemons/" + std::string(label) + ".plist"; }
+
+        LaunchdPatches(Storage& storage, Patcher& patcher, const std::filesystem::path& path) :
             patcher(patcher),
             file(storage, path)
         {
@@ -517,50 +526,59 @@ namespace
             this->offset_table = std::size_t(this->be(trailer + 24, 8));
         }
 
-        void apply()
+        void patch_job(const std::uint64_t job)
         {
-            static constexpr std::array<std::string_view, 8> LABELS{
-                "com.apple.CommCenter", "com.apple.CommCenterMobileHelper", "com.apple.CommCenterRootHelper",
-                "com.apple.locationd",  "com.apple.voicemail.vmd",          "com.apple.bluetoothd",
-                "com.apple.nfcd",
-            };
+            const auto label = this->find(job, "Label");
+            if (!label || std::find(LABELS.begin(), LABELS.end(), this->ascii_string(*label)) == LABELS.end()) {
+                return;
+            }
 
+            if (const auto services = this->find(job, "MachServices")) {
+                const auto obj = this->object(*services);
+                for (std::size_t j = 0; j < obj.count; ++j) { this->corrupt(this->ref(obj, j)); }
+            }
+            if (const auto program = this->find(job, "Program")) { this->corrupt(*program); }
+            if (const auto arguments = this->find(job, "ProgramArguments")) {
+                this->corrupt(this->ref(this->object(*arguments), 0));
+            }
+        }
+
+        void apply_job() { this->patch_job(this->top); }
+
+        void apply_cache()
+        {
             const auto daemons = this->find(this->top, "LaunchDaemons");
             if (!daemons) { throw std::out_of_range("no launch daemons"); }
             const auto jobs = this->object(*daemons);
-            for (std::size_t i = 0; i < jobs.count; ++i) {
-                const auto job   = this->ref(jobs, jobs.count + i);
-                const auto label = this->find(job, "Label");
-                if (!label || std::find(LABELS.begin(), LABELS.end(), this->ascii_string(*label)) == LABELS.end()) {
-                    continue;
-                }
-
-                if (const auto services = this->find(job, "MachServices")) {
-                    const auto obj = this->object(*services);
-                    for (std::size_t j = 0; j < obj.count; ++j) { this->corrupt(this->ref(obj, j)); }
-                }
-                if (const auto program = this->find(job, "Program")) { this->corrupt(*program); }
-                if (const auto arguments = this->find(job, "ProgramArguments")) {
-                    this->corrupt(this->ref(this->object(*arguments), 0));
-                }
-            }
+            for (std::size_t i = 0; i < jobs.count; ++i) { this->patch_job(this->ref(jobs, jobs.count + i)); }
         }
 
         static void apply(Storage& storage, Patcher& patcher)
         {
-            try {
-                LaunchdPatches(storage, patcher, PATHS[0]).apply();
-                patcher.sign_detached(FileRef(storage, PATHS[0]), FileRef(storage, sig_path(PATHS[0])));
-            }
-            catch (const std::exception& e) {
+            std::string errors;
+            for (const auto* path : PATHS) {
                 try {
-                    LaunchdPatches(storage, patcher, PATHS[1]).apply();
-                    patcher.sign_detached(FileRef(storage, PATHS[1]), FileRef(storage, sig_path(PATHS[1])));
+                    LaunchdPatches(storage, patcher, path).apply_cache();
+                    patcher.sign_detached(FileRef(storage, path), FileRef(storage, sig_path(path)));
+                    return;
                 }
-                catch (const std::exception& e_old) {
-                    throw std::runtime_error(std::string(e.what()) + "; " + e_old.what());
+                catch (const std::exception& e) {
+                    errors += std::string(errors.empty() ? "" : "; ") + e.what();
                 }
             }
+
+            bool patched = false;
+            for (const auto label : LABELS) {
+                const auto path = daemon_path(label);
+                try {
+                    LaunchdPatches(storage, patcher, path).apply_job();
+                    patched = true;
+                }
+                catch (const std::exception& e) {
+                    errors += "; " + path + ": " + e.what();
+                }
+            }
+            if (!patched) { throw std::runtime_error(errors); }
         }
     };
 
@@ -654,6 +672,9 @@ namespace
         for (const auto* path : LaunchdPatches::PATHS) {
             targets.emplace_back(storage, path);
             targets.emplace_back(storage, LaunchdPatches::sig_path(path));
+        }
+        for (const auto label : LaunchdPatches::LABELS) {
+            targets.emplace_back(storage, LaunchdPatches::daemon_path(label));
         }
         if (const auto* path = BTAudioHALPluginPatches::find(storage)) { targets.emplace_back(storage, path); }
 
