@@ -139,10 +139,10 @@ static void extract_im4p_payload(const char* filename, uint8_t* file_data, gsize
     asn1_delete_structure(&im4p);
     asn1_delete_structure(&img4_definitions);
 
-    if (memcmp(payload_data, "bvx", 3) == 0) {
+    if (len >= 3 && memcmp(payload_data, "bvx", 3) == 0) {
         size_t   decode_buffer_size = len * 8;
         uint8_t* decode_buffer      = g_malloc0(decode_buffer_size);
-        int      decoded_length     = lzfse_decode_buffer(decode_buffer, decode_buffer_size, payload_data, len, NULL);
+        size_t   decoded_length     = lzfse_decode_buffer(decode_buffer, decode_buffer_size, payload_data, len, NULL);
         g_free(payload_data);
 
         if (decoded_length == 0 || decoded_length == decode_buffer_size) {
@@ -156,12 +156,22 @@ static void extract_im4p_payload(const char* filename, uint8_t* file_data, gsize
         return;
     }
 
-    if (memcmp(payload_data, "complzss", 8) == 0) {
+    if (len >= 8 && memcmp(payload_data, "complzss", 8) == 0) {
+        if (len < sizeof(LzssCompHeader)) {
+            error_setg(&error_fatal, "LZSS header for `%s` is truncated", filename);
+            return;
+        }
+
         LzssCompHeader* comp_header       = (LzssCompHeader*)payload_data;
         size_t          uncompressed_size = be32_to_cpu(comp_header->uncompressed_size);
         size_t          compressed_size   = be32_to_cpu(comp_header->compressed_size);
-        uint8_t*        decode_buffer     = g_malloc0(uncompressed_size);
-        int             decoded_length    = decompress_lzss(decode_buffer, comp_header->data, compressed_size);
+        if (compressed_size > len - sizeof(LzssCompHeader)) {
+            error_setg(&error_fatal, "LZSS payload for `%s` is truncated", filename);
+            return;
+        }
+
+        uint8_t* decode_buffer  = g_malloc0(uncompressed_size);
+        size_t   decoded_length = decompress_lzss(decode_buffer, uncompressed_size, comp_header->data, compressed_size);
         if (decoded_length == 0 || decoded_length != uncompressed_size) {
             error_setg(&error_fatal, "LZSS decompression for `%s` failed", filename);
             g_free(decode_buffer);
@@ -232,7 +242,7 @@ void apple_boot_load_root_hash_data(AppleDTNode* chosen, const char* filename, u
         return;
     }
 
-    hash_len = (uint32_t)ldl_le_p(file_data + 0xC);
+    hash_len = ldul_le_p(file_data + 0xC);
     if (hash_len > 0x40) {
         error_setg(&error_fatal, "`%s` has an oversized root hash (0x%x)", filename, hash_len);
         return;
@@ -584,9 +594,9 @@ MachoHeader64* apple_boot_parse_macho(uint8_t* data, uint32_t len)
     vaddr             text_base;
     vaddr             kc_base;
     vaddr             kc_end;
-    int               i;
+    uint32_t          i;
 
-    if (be32_to_cpu(*(uint32_t*)data) == FAT_MAGIC && !apple_boot_get_fat_arm64_slice(&data, &len)) { return NULL; }
+    if (ldul_be_p(data) == FAT_MAGIC && !apple_boot_get_fat_arm64_slice(&data, &len)) { return NULL; }
 
     header = (MachoHeader64*)data;
     if (header->magic != MACH_MAGIC_64) { return NULL; }
@@ -612,12 +622,12 @@ MachoHeader64* apple_boot_parse_macho(uint8_t* data, uint32_t len)
 uint32_t apple_boot_build_version(MachoHeader64* header)
 {
     MachoLoadCommand* cmd;
-    int               index;
+    uint32_t          i;
 
     if (header->file_type == MH_FILESET) { header = apple_boot_get_fileset_header(header, "com.apple.kernel"); }
     cmd = (MachoLoadCommand*)(header + 1);
 
-    for (index = 0; index < header->n_cmds; index++) {
+    for (i = 0; i < header->n_cmds; i++) {
         switch (cmd->cmd) {
             case LC_BUILD_VERSION: {
                 return ((MachoBuildVersionCommand*)cmd)->sdk;

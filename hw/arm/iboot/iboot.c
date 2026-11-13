@@ -796,7 +796,7 @@ static void apple_iboot_process_symbols(MachoHeader64* header, uint64_t slide)
                 base = data + (linkedit_seg->vmaddr - kernel_low);
                 off  = linkedit_seg->fileoff;
                 sym  = (MachoNList64*)(base + (symtab->sym_off - off));
-                for (int i = 0; i < symtab->nsyms; i++) {
+                for (uint32_t i = 0; i < symtab->nsyms; i++) {
                     if (sym[i].n_type & N_STAB) { continue; }
                     sym[i].n_value += slide;
                 }

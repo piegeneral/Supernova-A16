@@ -16,17 +16,18 @@ typedef struct
     uint8_t  data[];
 } QEMU_PACKED LzssCompHeader;
 
-int decompress_lzss(uint8_t* dst, uint8_t* src, uint32_t srclen);
+int decompress_lzss(uint8_t* dst, uint32_t dstlen, uint8_t* src, uint32_t srclen);
 
 #define N         4096
 #define F         18
 #define THRESHOLD 2
 #define NIL       N
 
-int decompress_lzss(uint8_t* dst, uint8_t* src, uint32_t srclen)
+int decompress_lzss(uint8_t* dst, uint32_t dstlen, uint8_t* src, uint32_t srclen)
 {
     uint8_t      text_buf[N + F - 1];
     uint8_t*     dststart = dst;
+    uint8_t*     dstend   = dst + dstlen;
     uint8_t*     srcend   = src + srclen;
     int          i, j, k, r, c;
     unsigned int flags;
@@ -49,6 +50,7 @@ int decompress_lzss(uint8_t* dst, uint8_t* src, uint32_t srclen)
             else {
                 break;
             }
+            if (dst >= dstend) { return 0; }
             *dst++         = c;
             text_buf[r++]  = c;
             r             &= (N - 1);
@@ -64,6 +66,7 @@ int decompress_lzss(uint8_t* dst, uint8_t* src, uint32_t srclen)
             }
             i |= ((j & 0xF0) << 4);
             j  = (j & 0x0F) + THRESHOLD;
+            if (dstend - dst <= j) { return 0; }
             for (k = 0; k <= j; k++) {
                 c              = text_buf[(i + k) & (N - 1)];
                 *dst++         = c;
