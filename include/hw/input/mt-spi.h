@@ -25,4 +25,5 @@
 #define TYPE_APPLE_MT_SPI "apple-mt-spi"
 OBJECT_DECLARE_SIMPLE_TYPE(AppleMTSPIState, APPLE_MT_SPI)
 
-#define APPLE_MT_SPI_IRQ "mt-irq"
+#define APPLE_MT_SPI_IRQ   "mt-irq"
+#define APPLE_MT_SPI_RESET "mt-reset"

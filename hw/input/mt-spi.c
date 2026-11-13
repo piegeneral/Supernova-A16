@@ -66,6 +66,7 @@ struct AppleMTSPIState
     int16_t    sent_y;
     uint64_t   sent_ts;
     bool       touch_pending;
+    bool       in_reset;
     uint16_t   path_flags;
     uint8_t    path_id;
     int32_t    btn_state;
@@ -80,7 +81,6 @@ struct AppleMTSPIState
 // u3 packet_size? // 0 = Empty
 // u4 unk1
 
-#define HBPP_PACKET_RESET    (0x00)
 #define HBPP_PACKET_NOP      (0x18)
 #define HBPP_PACKET_INT_ACK  (0x1A)
 #define HBPP_PACKET_MEM_READ (0x1C)
@@ -300,7 +300,6 @@ static void apple_mt_spi_push_pending_hbpp_dword(AppleMTSPIState* s, uint32_t va
 static inline uint16_t apple_mt_spi_hbpp_packet_hdr_len(uint8_t val)
 {
     switch (val) {
-        case HBPP_PACKET_RESET   : return 0x4;
         case HBPP_PACKET_NOP     : return 0x2;
         case HBPP_PACKET_INT_ACK : return 0x2;
         case HBPP_PACKET_MEM_READ: return 0x8;
@@ -343,9 +342,6 @@ static void apple_mt_spi_handle_hbpp(AppleMTSPIState* s)
     }
 
     switch (packet_type) {
-        case HBPP_PACKET_RESET:
-            if (apple_mt_spi_buf_is_full(&s->rx)) { apple_mt_spi_push_pending_hbpp_word(s, HBPP_PACKET_REQ_BOOT); }
-            break;
         case HBPP_PACKET_NOP:
             if (apple_mt_spi_buf_pos_at_start(&s->rx) && apple_mt_spi_buf_is_empty(&s->tx)) {
                 apple_mt_spi_buf_push_word(&s->tx, HBPP_PACKET_ACK_NOP);
@@ -369,6 +365,44 @@ static void apple_mt_spi_handle_hbpp(AppleMTSPIState* s)
         case HBPP_PACKET_DATA: apple_mt_spi_handle_hbpp_data(s); break;
         default              : error_report("%s: Unknown packet type 0x%02X", __func__, packet_type); break;
     }
+}
+
+static void apple_mt_spi_drop_pending(AppleMTSPIState* s)
+{
+    AppleMTSPILLPacket* packet;
+    AppleMTSPILLPacket* packet_next;
+
+    s->touch_pending = false;
+
+    apple_mt_spi_buf_free(&s->tx);
+    apple_mt_spi_buf_free(&s->rx);
+    apple_mt_spi_buf_free(&s->pending_hbpp);
+
+    QTAILQ_FOREACH_SAFE (packet, &s->pending_fw, next, packet_next) {
+        QTAILQ_REMOVE(&s->pending_fw, packet, next);
+        apple_mt_spi_buf_free(&packet->buf);
+        g_free(packet);
+    }
+}
+
+static void apple_mt_spi_set_reset(void* opaque, int n, int level)
+{
+    AppleMTSPIState* s;
+
+    s = opaque;
+
+    QEMU_LOCK_GUARD(&s->lock);
+
+    if (s->in_reset == !level) { return; }
+
+    s->in_reset = !level;
+
+    if (s->in_reset) { apple_mt_spi_drop_pending(s); }
+    else {
+        apple_mt_spi_push_pending_hbpp_word(s, HBPP_PACKET_REQ_BOOT);
+    }
+
+    apple_mt_spi_update_irq(s);
 }
 
 static void apple_mt_spi_push_preamble(AppleMTSPIBuffer* buf) { apple_mt_spi_buf_push_dword(buf, LL_PACKET_PREAMBLE); }
@@ -625,6 +659,8 @@ static uint32_t apple_mt_spi_transfer(SSIPeripheral* dev, uint32_t val)
     s = container_of(dev, AppleMTSPIState, parent_obj);
 
     QEMU_LOCK_GUARD(&s->lock);
+
+    if (s->in_reset) { return 0; }
 
     apple_mt_spi_buf_push_byte(&s->rx, (uint8_t)val);
 
@@ -884,9 +920,7 @@ static const Property apple_mt_spi_props[] = {
 
 static void apple_mt_spi_reset_enter(Object* obj, ResetType type)
 {
-    AppleMTSPIState*    s;
-    AppleMTSPILLPacket* packet;
-    AppleMTSPILLPacket* packet_next;
+    AppleMTSPIState* s;
 
     s = APPLE_MT_SPI(obj);
 
@@ -902,19 +936,11 @@ static void apple_mt_spi_reset_enter(Object* obj, ResetType type)
     s->sent_x         = 0;
     s->sent_y         = 0;
     s->sent_ts        = 0;
-    s->touch_pending  = false;
     s->frame          = 0;
     s->path_id        = 0;
+    s->in_reset       = false;
 
-    apple_mt_spi_buf_free(&s->tx);
-    apple_mt_spi_buf_free(&s->rx);
-    apple_mt_spi_buf_free(&s->pending_hbpp);
-
-    QTAILQ_FOREACH_SAFE (packet, &s->pending_fw, next, packet_next) {
-        QTAILQ_REMOVE(&s->pending_fw, packet, next);
-        apple_mt_spi_buf_free(&packet->buf);
-        g_free(packet);
-    }
+    apple_mt_spi_drop_pending(s);
 }
 
 static void apple_mt_spi_reset_hold(Object* obj, ResetType type)
@@ -952,6 +978,7 @@ static void apple_mt_spi_init(Object* obj)
     s = APPLE_MT_SPI(obj);
 
     qdev_init_gpio_out_named(DEVICE(s), &s->irq, APPLE_MT_SPI_IRQ, 1);
+    qdev_init_gpio_in_named(DEVICE(s), apple_mt_spi_set_reset, APPLE_MT_SPI_RESET, 1);
     s->timer     = timer_new_ns(QEMU_CLOCK_VIRTUAL, apple_mt_spi_timer_tick, s);
     s->end_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, apple_mt_spi_end_timer_tick, s);
 

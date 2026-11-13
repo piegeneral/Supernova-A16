@@ -1556,6 +1556,7 @@ static void t8030_init(MachineState* machine)
     qdev_prop_set_uint32(dev, "display_height", t8030->disp_height);
     ssi_realize_and_unref(dev, apple_spi_get_bus(spi), &error_fatal);
     qdev_connect_gpio_out_named(dev, APPLE_MT_SPI_IRQ, 0, qdev_get_gpio_in(aop_gpio, 0x22));
+    qdev_connect_gpio_out(gpio, 0xC5, qdev_get_gpio_in_named(dev, APPLE_MT_SPI_RESET, 0));
 
 #if 0
     spi = apple_spi_create(0x235108000, t8030_irq(t8030, 0x1BE), APPLE_SIO(sio), 0x18, 0x19);    // SPI2
