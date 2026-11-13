@@ -432,6 +432,14 @@ namespace
             std::size_t  pos;
         };
 
+        struct XmlElement
+        {
+            std::string_view        name;
+            std::size_t             text_pos{0};
+            std::size_t             text_len{0};
+            std::vector<XmlElement> children;
+        };
+
         Patcher&                  patcher;
         FileRef                   file;
         std::vector<std::uint8_t> data;
@@ -439,6 +447,7 @@ namespace
         std::size_t               ref_size{0};
         std::size_t               offset_table{0};
         std::uint64_t             top{0};
+        std::optional<XmlElement> xml_top;
 
         auto be(const std::size_t pos, const std::size_t size) const -> std::uint64_t
         {
@@ -488,6 +497,79 @@ namespace
             this->patcher.write(this->file, std::streamoff(obj.pos), underscores.data(), underscores.size());
         }
 
+        auto xml_text() const -> std::string_view
+        { return {reinterpret_cast<const char*>(this->data.data()), this->data.size()}; }
+
+        auto xml_tag_end(const std::size_t pos) const -> std::size_t
+        {
+            const auto end = this->xml_text().find('>', pos);
+            if (end == std::string_view::npos) { throw std::runtime_error("truncated XML plist"); }
+            return end;
+        }
+
+        auto xml_element(std::size_t& pos) const -> XmlElement
+        {
+            const auto text = this->xml_text();
+            const auto tag  = text.substr(pos + 1, this->xml_tag_end(pos) - pos - 1);
+            XmlElement elem;
+            elem.name = tag.substr(0, tag.find_first_of(" \t\r\n/"));
+            if (elem.name.empty()) { throw std::runtime_error("malformed XML plist"); }
+            pos += tag.size() + 2;
+            if (tag.back() == '/') { return elem; }
+
+            elem.text_pos = pos;
+            for (;;) {
+                pos = text.find('<', pos);
+                if (pos == std::string_view::npos) { throw std::runtime_error("truncated XML plist"); }
+                if (text.compare(pos, 2, "</") != 0) {
+                    elem.children.push_back(this->xml_element(pos));
+                    continue;
+                }
+                elem.text_len = pos - elem.text_pos;
+                pos           = this->xml_tag_end(pos) + 1;
+                return elem;
+            }
+        }
+
+        auto xml_parse() const -> XmlElement
+        {
+            const auto  text = this->xml_text();
+            std::size_t pos  = text.find('<');
+            while (pos != std::string_view::npos
+                   && (text.compare(pos, 2, "<?") == 0 || text.compare(pos, 2, "<!") == 0))
+            {
+                pos = text.find('<', this->xml_tag_end(pos));
+            }
+            if (pos == std::string_view::npos) { throw std::runtime_error("not a plist"); }
+
+            const auto plist = this->xml_element(pos);
+            if (plist.name != "plist" || plist.children.size() != 1) { throw std::runtime_error("not a plist"); }
+            return plist.children[0];
+        }
+
+        auto xml_string(const XmlElement& elem) const -> std::string_view
+        {
+            if (elem.name != "string" && elem.name != "key") { return {}; }
+            return this->xml_text().substr(elem.text_pos, elem.text_len);
+        }
+
+        auto xml_find(const XmlElement& dict, const std::string_view key) const -> const XmlElement*
+        {
+            if (dict.name != "dict") { throw std::runtime_error("not a dictionary"); }
+            for (std::size_t i = 0; i + 1 < dict.children.size(); i += 2) {
+                if (this->xml_string(dict.children[i]) == key) { return &dict.children[i + 1]; }
+            }
+            return nullptr;
+        }
+
+        void xml_corrupt(const XmlElement& elem)
+        {
+            const auto str = this->xml_string(elem);
+            if (str.empty()) { throw std::runtime_error("not a string"); }
+            const std::vector<std::uint8_t> underscores(str.size(), '_');
+            this->patcher.write(this->file, std::streamoff(elem.text_pos), underscores.data(), underscores.size());
+        }
+
     public:
         static constexpr std::array<const char*, 2> PATHS = {
             "/System/Library/xpc/launchd.plist",
@@ -516,7 +598,8 @@ namespace
             if (this->data.size() < 40
                 || std::string_view(reinterpret_cast<const char*>(this->data.data()), 8) != "bplist00")
             {
-                throw std::runtime_error("not a binary plist");
+                this->xml_top = this->xml_parse();
+                return;
             }
 
             const auto trailer = this->data.size() - 32;
@@ -543,10 +626,36 @@ namespace
             }
         }
 
-        void apply_job() { this->patch_job(this->top); }
+        void patch_xml_job(const XmlElement& job)
+        {
+            const auto* label = this->xml_find(job, "Label");
+            if (label == nullptr || std::find(LABELS.begin(), LABELS.end(), this->xml_string(*label)) == LABELS.end()) {
+                return;
+            }
+
+            if (const auto* services = this->xml_find(job, "MachServices")) {
+                for (std::size_t j = 0; j < services->children.size(); j += 2) {
+                    this->xml_corrupt(services->children[j]);
+                }
+            }
+            if (const auto* program = this->xml_find(job, "Program")) { this->xml_corrupt(*program); }
+            if (const auto* arguments = this->xml_find(job, "ProgramArguments")) {
+                if (arguments->children.empty()) { throw std::runtime_error("no program arguments"); }
+                this->xml_corrupt(arguments->children[0]);
+            }
+        }
+
+        void apply_job()
+        {
+            if (this->xml_top) { this->patch_xml_job(*this->xml_top); }
+            else {
+                this->patch_job(this->top);
+            }
+        }
 
         void apply_cache()
         {
+            if (this->xml_top) { throw std::runtime_error("not a binary plist"); }
             const auto daemons = this->find(this->top, "LaunchDaemons");
             if (!daemons) { throw std::out_of_range("no launch daemons"); }
             const auto jobs = this->object(*daemons);
