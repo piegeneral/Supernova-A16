@@ -75,25 +75,53 @@ struct AppleMTSPIState
     uint32_t   display_height;
 };
 
-// HBPP Command:
-// u8 packet_type
-// u1 unk0
-// u3 packet_size? // 0 = Empty
-// u4 unk1
+// HBPP Command (u16 BE):
+// u3 0
+// u2 0b11
+// u3 type
+// u3 ~type
+// u2 size   ; header size in u16s, excluding command word and checksum
+// u2 ~size  ; if it and above 0, then no body
+// u1 1
+//
+// HBPP Ack (u16 BE):
+// u5 0b01001
+// u4 type
+// u4 ~type
+// u3 0b001
 
-#define HBPP_PACKET_NOP      (0x18)
-#define HBPP_PACKET_INT_ACK  (0x1A)
-#define HBPP_PACKET_MEM_READ (0x1C)
-#define HBPP_PACKET_MEM_RMW  (0x1E)
-#define HBPP_PACKET_REQ_CAL  (0x1F)
-#define HBPP_PACKET_DATA     (0x30)
+typedef enum
+{
+    // Host -> Device
+    HBPP_CMD_NOP      = 0,
+    HBPP_CMD_INT_ACK  = 2,
+    HBPP_CMD_MEM_READ = 4,
+    HBPP_CMD_MEM_RMW  = 6,
+    HBPP_CMD_REQ_CAL  = 7,
 
-#define HBPP_PACKET_REQ_BOOT   (0x011F)
-#define HBPP_PACKET_ACK_RD_REQ (0x394C)
-#define HBPP_PACKET_ACK_NOP    (0x7948)
-#define HBPP_PACKET_CAL_DONE   (0x6949)
-#define HBPP_PACKET_ACK_DATA   (0xC14B)
-#define HBPP_PACKET_ACK_WR_REQ (0xD14A)
+    // Device -> Host
+    HBPP_CMD_REQ_BOOT = 7,
+
+    // Not part of the command encoding, used by apple_mt_spi_hbpp_decode_cmd.
+    HBPP_CMD_DATA    = 8,
+    HBPP_CMD_UNKNOWN = -1,
+} HBPPCmd;
+
+typedef enum
+{
+    // Device -> Host
+    HBPP_ACK_NOP    = 0,
+    HBPP_ACK_CAL    = 2,
+    HBPP_ACK_WR_REQ = 5,
+    HBPP_ACK_DATA   = 7,
+    HBPP_ACK_RD_REQ = 8,
+} HBPPAck;
+
+#define HBPP_CMD(type) (0x1801 | ((type) << 8) | ((~(type) & 0x7) << 5))
+#define HBPP_ACK(type) (0x4801 | ((type) << 7) | ((~(type) & 0xF) << 3))
+
+#define HBPP_DATA    (0x3001)
+#define HBPP_DATA_HI (HBPP_DATA >> 8)
 
 #define LL_PACKET_PREAMBLE (0xDEADBEEF)
 #define LL_PACKET_LEN      (0x204)
@@ -221,6 +249,13 @@ static inline void apple_mt_spi_buf_push_word(AppleMTSPIBuffer* buf, uint16_t va
     buf->len += sizeof(val);
 }
 
+static inline void apple_mt_spi_buf_push_word_be(AppleMTSPIBuffer* buf, uint16_t val)
+{
+    apple_mt_spi_buf_ensure_capacity(buf, sizeof(val));
+    stw_be_p(buf->data + buf->len, val);
+    buf->len += sizeof(val);
+}
+
 static inline void apple_mt_spi_buf_push_dword(AppleMTSPIBuffer* buf, uint32_t val)
 {
     apple_mt_spi_buf_ensure_capacity(buf, sizeof(val));
@@ -292,21 +327,32 @@ static void apple_mt_spi_update_irq(AppleMTSPIState* s)
 }
 
 static void apple_mt_spi_push_pending_hbpp_word(AppleMTSPIState* s, uint16_t val)
-{ apple_mt_spi_buf_push_word(&s->pending_hbpp, val); }
+{ apple_mt_spi_buf_push_word_be(&s->pending_hbpp, val); }
 
 static void apple_mt_spi_push_pending_hbpp_dword(AppleMTSPIState* s, uint32_t val)
-{ apple_mt_spi_buf_push_dword(&s->pending_hbpp, val); }
-
-static inline uint16_t apple_mt_spi_hbpp_packet_hdr_len(uint8_t val)
 {
-    switch (val) {
-        case HBPP_PACKET_NOP     : return 0x2;
-        case HBPP_PACKET_INT_ACK : return 0x2;
-        case HBPP_PACKET_MEM_READ: return 0x8;
-        case HBPP_PACKET_MEM_RMW : return 0x10;
-        case HBPP_PACKET_REQ_CAL : return 0x2;
-        case HBPP_PACKET_DATA    : return 0xA;
-        default                  : warn_report("Unknown HBPP packet type 0x%X", val); return 0x2;
+    apple_mt_spi_push_pending_hbpp_word(s, val & 0xFFFF);
+    apple_mt_spi_push_pending_hbpp_word(s, val >> 16);
+}
+
+// Heuristically, seems split on a command class, but good enough for now.
+static inline HBPPCmd apple_mt_spi_hbpp_decode_cmd(uint8_t hi)
+{
+    if (hi == HBPP_DATA_HI) { return HBPP_CMD_DATA; }
+    if ((hi & ~0x7) == (HBPP_CMD(0) >> 8)) { return hi & 0x7; }
+    return HBPP_CMD_UNKNOWN;
+}
+
+static inline uint16_t apple_mt_spi_hbpp_packet_hdr_len(HBPPCmd cmd)
+{
+    switch (cmd) {
+        case HBPP_CMD_NOP     : return 0x2;
+        case HBPP_CMD_INT_ACK : return 0x2;
+        case HBPP_CMD_MEM_READ: return 0x8;
+        case HBPP_CMD_MEM_RMW : return 0x10;
+        case HBPP_CMD_REQ_CAL : return 0x2;
+        case HBPP_CMD_DATA    : return 0xA;
+        default               : return 0x2;
     }
 }
 
@@ -318,9 +364,9 @@ static void apple_mt_spi_handle_hbpp_data(AppleMTSPIState* s)
     if (!apple_mt_spi_buf_is_full(&s->rx)) { return; }
 
     payload_len     = apple_mt_spi_buf_read_word(&s->rx, 2) * sizeof(uint32_t);
-    new_rx_capacity = apple_mt_spi_hbpp_packet_hdr_len(HBPP_PACKET_DATA) + payload_len + sizeof(uint32_t);
+    new_rx_capacity = apple_mt_spi_hbpp_packet_hdr_len(HBPP_CMD_DATA) + payload_len + sizeof(uint32_t);
 
-    if (s->rx.capacity == new_rx_capacity) { apple_mt_spi_push_pending_hbpp_word(s, HBPP_PACKET_ACK_DATA); }
+    if (s->rx.capacity == new_rx_capacity) { apple_mt_spi_push_pending_hbpp_word(s, HBPP_ACK(HBPP_ACK_DATA)); }
     else {
         apple_mt_spi_buf_set_capacity(&s->rx, new_rx_capacity);
     }
@@ -328,42 +374,46 @@ static void apple_mt_spi_handle_hbpp_data(AppleMTSPIState* s)
 
 static void apple_mt_spi_handle_hbpp_mem_rmw(AppleMTSPIState* s)
 {
-    if (apple_mt_spi_buf_is_full(&s->rx)) { apple_mt_spi_push_pending_hbpp_word(s, HBPP_PACKET_ACK_WR_REQ); }
+    if (apple_mt_spi_buf_is_full(&s->rx)) { apple_mt_spi_push_pending_hbpp_word(s, HBPP_ACK(HBPP_ACK_WR_REQ)); }
 }
 
 static void apple_mt_spi_handle_hbpp(AppleMTSPIState* s)
 {
     uint8_t packet_type;
+    HBPPCmd cmd;
 
     packet_type = apple_mt_spi_buf_read_byte(&s->rx, 0);
+    cmd         = apple_mt_spi_hbpp_decode_cmd(packet_type);
 
     if (apple_mt_spi_buf_pos_at_start(&s->rx)) {
-        apple_mt_spi_buf_set_capacity(&s->rx, apple_mt_spi_hbpp_packet_hdr_len(packet_type));
+        apple_mt_spi_buf_set_capacity(&s->rx, apple_mt_spi_hbpp_packet_hdr_len(cmd));
     }
 
-    switch (packet_type) {
-        case HBPP_PACKET_NOP:
+    switch (cmd) {
+        case HBPP_CMD_NOP:
             if (apple_mt_spi_buf_pos_at_start(&s->rx) && apple_mt_spi_buf_is_empty(&s->tx)) {
-                apple_mt_spi_buf_push_word(&s->tx, HBPP_PACKET_ACK_NOP);
+                apple_mt_spi_buf_push_word_be(&s->tx, HBPP_ACK(HBPP_ACK_NOP));
             }
             break;
-        case HBPP_PACKET_INT_ACK:
+        case HBPP_CMD_INT_ACK:
             if (apple_mt_spi_buf_pos_at_start(&s->rx)) { apple_mt_spi_buf_append(&s->tx, &s->pending_hbpp); }
             break;
-        case HBPP_PACKET_MEM_READ:
+        case HBPP_CMD_MEM_READ:
             if (apple_mt_spi_buf_pos_at_start(&s->rx)) {
                 apple_mt_spi_buf_ensure_capacity(&s->pending_hbpp, 2 + 4 + 2);
-                apple_mt_spi_push_pending_hbpp_word(s, HBPP_PACKET_ACK_RD_REQ);
+                apple_mt_spi_push_pending_hbpp_word(s, HBPP_ACK(HBPP_ACK_RD_REQ));
                 apple_mt_spi_push_pending_hbpp_dword(s, 0x00000000);    // value
-                apple_mt_spi_push_pending_hbpp_word(s, 0x0000);         // crc16 of value
+                apple_mt_spi_push_pending_hbpp_word(s, 0x0000);         // u16be byte sum of value
             }
             break;
-        case HBPP_PACKET_MEM_RMW: apple_mt_spi_handle_hbpp_mem_rmw(s); break;
-        case HBPP_PACKET_REQ_CAL:
-            if (apple_mt_spi_buf_pos_at_start(&s->rx)) { apple_mt_spi_push_pending_hbpp_word(s, HBPP_PACKET_CAL_DONE); }
+        case HBPP_CMD_MEM_RMW: apple_mt_spi_handle_hbpp_mem_rmw(s); break;
+        case HBPP_CMD_REQ_CAL:
+            if (apple_mt_spi_buf_pos_at_start(&s->rx)) {
+                apple_mt_spi_push_pending_hbpp_word(s, HBPP_ACK(HBPP_ACK_CAL));
+            }
             break;
-        case HBPP_PACKET_DATA: apple_mt_spi_handle_hbpp_data(s); break;
-        default              : error_report("%s: Unknown packet type 0x%02X", __func__, packet_type); break;
+        case HBPP_CMD_DATA: apple_mt_spi_handle_hbpp_data(s); break;
+        default           : error_report("%s: Unknown packet type 0x%02X", __func__, packet_type); break;
     }
 }
 
@@ -399,7 +449,7 @@ static void apple_mt_spi_set_reset(void* opaque, int n, int level)
 
     if (s->in_reset) { apple_mt_spi_drop_pending(s); }
     else {
-        apple_mt_spi_push_pending_hbpp_word(s, HBPP_PACKET_REQ_BOOT);
+        apple_mt_spi_push_pending_hbpp_word(s, HBPP_CMD(HBPP_CMD_REQ_BOOT));
     }
 
     apple_mt_spi_update_irq(s);
