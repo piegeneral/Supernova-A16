@@ -474,6 +474,7 @@ static void apple_mt_spi_push_no_data(AppleMTSPIBuffer* buf)
     apple_mt_spi_push_ll_hdr(buf, LL_PACKET_NO_DATA, 0, 0, 0, 0);
     apple_mt_spi_pad_ll_packet(buf);
     apple_mt_spi_buf_push_crc16(buf);
+    apple_mt_spi_buf_push_dword(buf, LL_PACKET_ACK);
 }
 
 static uint8_t apple_mt_spi_ll_read_payload_byte(AppleMTSPIBuffer* buf, size_t off)
@@ -635,11 +636,18 @@ static void apple_mt_spi_handle_control(AppleMTSPIState* s)
 
 static void apple_mt_spi_send_path_update(AppleMTSPIState* s, uint8_t path_stage);
 
-static void apple_mt_spi_handle_fw_packet(AppleMTSPIState* s)
+static void apple_mt_spi_handle_fw(AppleMTSPIState* s)
 {
     uint8_t             packet_type;
     AppleMTSPIBuffer    buf = {0};
     AppleMTSPILLPacket* packet;
+
+    if (apple_mt_spi_buf_pos_at_start(&s->rx)) {
+        apple_mt_spi_buf_set_capacity(&s->rx, sizeof(uint32_t) * 2);
+        apple_mt_spi_push_preamble(&s->tx);
+    }
+
+    if (apple_mt_spi_buf_get_pos(&s->rx) < sizeof(uint32_t)) { return; }
 
     if (apple_mt_spi_buf_get_pos(&s->rx) == sizeof(uint32_t)) {
         apple_mt_spi_buf_set_capacity(&s->rx, LL_PACKET_LEN);
@@ -654,6 +662,7 @@ static void apple_mt_spi_handle_fw_packet(AppleMTSPIState* s)
             apple_mt_spi_buf_append(&buf, &packet->buf);
             apple_mt_spi_pad_ll_packet(&buf);
             apple_mt_spi_buf_push_crc16(&buf);
+            apple_mt_spi_buf_push_dword(&buf, LL_PACKET_ACK);
             QTAILQ_REMOVE(&s->pending_fw, packet, next);
             g_free(packet);
             packet = NULL;
@@ -670,32 +679,6 @@ static void apple_mt_spi_handle_fw_packet(AppleMTSPIState* s)
         case LL_PACKET_NO_DATA: break;
         case LL_PACKET_CONTROL: apple_mt_spi_handle_control(s); break;
         default               : warn_report("%s: Unknown LL packet type 0x%X", __func__, packet_type); break;
-    }
-}
-
-static void apple_mt_spi_handle_fw(AppleMTSPIState* s)
-{
-    uint8_t packet_type;
-
-    if (apple_mt_spi_buf_pos_at_start(&s->rx)) {
-        apple_mt_spi_buf_set_capacity(&s->rx, sizeof(uint32_t) * 2);
-        apple_mt_spi_push_preamble(&s->tx);
-    }
-
-    if (apple_mt_spi_buf_get_pos(&s->rx) < sizeof(uint32_t)) { return; }
-
-    packet_type = apple_mt_spi_buf_read_byte(&s->rx, sizeof(uint32_t));
-
-    switch (packet_type) {
-        case LL_PACKET_ERROR & 0xFF:
-        case LL_PACKET_ACK & 0xFF  :
-        case LL_PACKET_NAK & 0xFF  :
-        case LL_PACKET_BUSY & 0xFF:
-            if (apple_mt_spi_buf_get_pos(&s->rx) == sizeof(uint32_t)) {
-                apple_mt_spi_buf_push_dword(&s->tx, LL_PACKET_ACK);
-            }
-            break;
-        default: apple_mt_spi_handle_fw_packet(s); break;
     }
 }
 
