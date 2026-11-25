@@ -73,6 +73,7 @@ struct AppleMTSPIState
     int32_t    prev_btn_state;
     uint32_t   display_width;
     uint32_t   display_height;
+    bool       ll_status_phase;
 };
 
 // HBPP Command (u16 BE):
@@ -422,7 +423,8 @@ static void apple_mt_spi_drop_pending(AppleMTSPIState* s)
     AppleMTSPILLPacket* packet;
     AppleMTSPILLPacket* packet_next;
 
-    s->touch_pending = false;
+    s->touch_pending   = false;
+    s->ll_status_phase = false;
 
     apple_mt_spi_buf_free(&s->tx);
     apple_mt_spi_buf_free(&s->rx);
@@ -474,7 +476,6 @@ static void apple_mt_spi_push_no_data(AppleMTSPIBuffer* buf)
     apple_mt_spi_push_ll_hdr(buf, LL_PACKET_NO_DATA, 0, 0, 0, 0);
     apple_mt_spi_pad_ll_packet(buf);
     apple_mt_spi_buf_push_crc16(buf);
-    apple_mt_spi_buf_push_dword(buf, LL_PACKET_ACK);
 }
 
 static uint8_t apple_mt_spi_ll_read_payload_byte(AppleMTSPIBuffer* buf, size_t off)
@@ -642,6 +643,12 @@ static void apple_mt_spi_handle_fw(AppleMTSPIState* s)
     AppleMTSPIBuffer    buf = {0};
     AppleMTSPILLPacket* packet;
 
+    if (s->ll_status_phase) {
+        if (apple_mt_spi_buf_pos_at_start(&s->rx)) { apple_mt_spi_buf_set_capacity(&s->rx, sizeof(uint32_t) * 2); }
+        if (apple_mt_spi_buf_is_full(&s->rx)) { s->ll_status_phase = false; }
+        return;
+    }
+
     if (apple_mt_spi_buf_pos_at_start(&s->rx)) {
         apple_mt_spi_buf_set_capacity(&s->rx, sizeof(uint32_t) * 2);
         apple_mt_spi_push_preamble(&s->tx);
@@ -662,7 +669,6 @@ static void apple_mt_spi_handle_fw(AppleMTSPIState* s)
             apple_mt_spi_buf_append(&buf, &packet->buf);
             apple_mt_spi_pad_ll_packet(&buf);
             apple_mt_spi_buf_push_crc16(&buf);
-            apple_mt_spi_buf_push_dword(&buf, LL_PACKET_ACK);
             QTAILQ_REMOVE(&s->pending_fw, packet, next);
             g_free(packet);
             packet = NULL;
@@ -675,10 +681,17 @@ static void apple_mt_spi_handle_fw(AppleMTSPIState* s)
 
     packet_type = apple_mt_spi_buf_read_byte(&s->rx, sizeof(uint32_t));
 
+    if (packet_type != LL_PACKET_NO_DATA) {
+        apple_mt_spi_push_preamble(&s->tx);
+        apple_mt_spi_buf_push_dword(&s->tx, LL_PACKET_ACK);
+        s->ll_status_phase = true;
+    }
+
     switch (packet_type) {
-        case LL_PACKET_NO_DATA: break;
-        case LL_PACKET_CONTROL: apple_mt_spi_handle_control(s); break;
-        default               : warn_report("%s: Unknown LL packet type 0x%X", __func__, packet_type); break;
+        case LL_PACKET_NO_DATA        :
+        case LL_PACKET_LOSSLESS_OUTPUT: break;
+        case LL_PACKET_CONTROL        : apple_mt_spi_handle_control(s); break;
+        default                       : warn_report("%s: Unknown LL packet type 0x%X", __func__, packet_type); break;
     }
 }
 
@@ -977,6 +990,21 @@ static void apple_mt_spi_reset_hold(Object* obj, ResetType type)
     apple_mt_spi_update_irq(s);
 }
 
+static int apple_mt_spi_set_cs(SSIPeripheral* dev, bool deselect)
+{
+    AppleMTSPIState* s = container_of(dev, AppleMTSPIState, parent_obj);
+
+    QEMU_LOCK_GUARD(&s->lock);
+
+    if (deselect) {
+        apple_mt_spi_buf_free(&s->rx);
+        apple_mt_spi_buf_free(&s->tx);
+        s->ll_status_phase = false;
+    }
+
+    return 0;
+}
+
 static void apple_mt_spi_class_init(ObjectClass* klass, const void* data)
 {
     ResettableClass*    rc = RESETTABLE_CLASS(klass);
@@ -990,8 +1018,10 @@ static void apple_mt_spi_class_init(ObjectClass* klass, const void* data)
     device_class_set_props(dc, apple_mt_spi_props);
     set_bit(DEVICE_CATEGORY_INPUT, dc->categories);
 
-    k->realize  = apple_mt_spi_realize;
-    k->transfer = apple_mt_spi_transfer;
+    k->realize     = apple_mt_spi_realize;
+    k->transfer    = apple_mt_spi_transfer;
+    k->set_cs      = apple_mt_spi_set_cs;
+    k->cs_polarity = SSI_CS_LOW;
 }
 
 static void apple_mt_spi_init(Object* obj)
