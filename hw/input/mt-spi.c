@@ -437,9 +437,7 @@ static void apple_mt_spi_drop_pending(AppleMTSPIState* s)
 
 static void apple_mt_spi_set_reset(void* opaque, int n, int level)
 {
-    AppleMTSPIState* s;
-
-    s = opaque;
+    AppleMTSPIState* s = opaque;
 
     QEMU_LOCK_GUARD(&s->lock);
 
@@ -703,10 +701,8 @@ static void apple_mt_spi_handle_fw(AppleMTSPIState* s)
 
 static uint32_t apple_mt_spi_transfer(SSIPeripheral* dev, uint32_t val)
 {
-    AppleMTSPIState* s;
+    AppleMTSPIState* s = container_of(dev, AppleMTSPIState, parent_obj);
     uint8_t          ret;
-
-    s = container_of(dev, AppleMTSPIState, parent_obj);
 
     QEMU_LOCK_GUARD(&s->lock);
 
@@ -954,10 +950,8 @@ static void apple_mt_spi_mouse_event(void* opaque, int dx, int dy, int dz, int b
 }
 static void apple_mt_spi_realize(SSIPeripheral* dev, Error** errp)
 {
-    AppleMTSPIState*   s;
+    AppleMTSPIState*   s = container_of(dev, AppleMTSPIState, parent_obj);
     QEMUPutMouseEntry* entry;
-
-    s = container_of(dev, AppleMTSPIState, parent_obj);
 
     entry = qemu_add_mouse_event_handler(apple_mt_spi_mouse_event, s, 1, "Apple Multitouch HID SPI");
     qemu_activate_mouse_event_handler(entry);
@@ -970,9 +964,7 @@ static const Property apple_mt_spi_props[] = {
 
 static void apple_mt_spi_reset_enter(Object* obj, ResetType type)
 {
-    AppleMTSPIState* s;
-
-    s = APPLE_MT_SPI(obj);
+    AppleMTSPIState* s = APPLE_MT_SPI(obj);
 
     QEMU_LOCK_GUARD(&s->lock);
 
@@ -995,9 +987,7 @@ static void apple_mt_spi_reset_enter(Object* obj, ResetType type)
 
 static void apple_mt_spi_reset_hold(Object* obj, ResetType type)
 {
-    AppleMTSPIState* s;
-
-    s = APPLE_MT_SPI(obj);
+    AppleMTSPIState* s = APPLE_MT_SPI(obj);
 
     QEMU_LOCK_GUARD(&s->lock);
 
@@ -1023,9 +1013,7 @@ static void apple_mt_spi_class_init(ObjectClass* klass, const void* data)
 
 static void apple_mt_spi_init(Object* obj)
 {
-    AppleMTSPIState* s;
-
-    s = APPLE_MT_SPI(obj);
+    AppleMTSPIState* s = APPLE_MT_SPI(obj);
 
     qdev_init_gpio_out_named(DEVICE(s), &s->irq, APPLE_MT_SPI_IRQ, 1);
     qdev_init_gpio_in_named(DEVICE(s), apple_mt_spi_set_reset, APPLE_MT_SPI_RESET, 1);
