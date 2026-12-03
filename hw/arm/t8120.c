@@ -490,7 +490,7 @@ static void t8030_update_device_tree(MachineState* machine, AppleDTNode* root)
     // h_active, h_back_porch, h_front_porch, h_sync_pulse, v_active, v_back_porch,
     // v_front_porch, v_sync_pulse
     // FIXME: Unhardcode.
-    static const uint32_t timing_info[] = {828, 144, 1, 1, 1792, 1, 1, 1};
+    static const uint32_t timing_info[] = {1179, 144, 1, 1,  2556, 1, 1, 1};
     node                                = apple_dt_get_node(root, "arm-io/disp0");
     assert_nonnull(node);
     apple_dt_set_prop_str(node, "display-target", "DisplayTarget5");
