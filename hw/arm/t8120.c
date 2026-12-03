@@ -313,7 +313,7 @@ static void t8030_update_device_tree(MachineState* machine, AppleDTNode* root)
     apple_dt_set_prop(node, "clock-frequencies-nclk", sizeof(t8030_clock_frequencies_nclk),
                       t8030_clock_frequencies_nclk);
 
-    apple_dt_set_prop_strn(root, "platform-name", 32, "t8030");
+    apple_dt_set_prop_strn(root, "platform-name", 32, "t8120");
     apple_dt_set_prop_strn(root, "model-number", 32, t8030->model_number);
     apple_dt_set_prop_strn(root, "region-info", 32, t8030->region_info);
     apple_dt_set_prop_strn(root, "config-number", 64, t8030->config_number);
