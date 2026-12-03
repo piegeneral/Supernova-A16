@@ -496,7 +496,7 @@ static void t8030_update_device_tree(MachineState* machine, AppleDTNode* root)
     apple_dt_set_prop_str(node, "display-target", "DisplayTarget5");
     apple_dt_set_prop(node, "display-timing-info", sizeof(timing_info), timing_info);
     apple_dt_set_prop_u32(node, "bics-param-set", 0xD);
-    apple_dt_set_prop_u32(node, "dot-pitch", 326);
+    apple_dt_set_prop_u32(node, "dot-pitch", 460);
     apple_dt_del_prop_named(node, "function-brightness_update");    // aop compass
 
     // FIXME: ???
