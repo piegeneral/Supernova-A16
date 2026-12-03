@@ -329,7 +329,7 @@ static void t8030_update_device_tree(MachineState* machine, AppleDTNode* root)
     apple_dt_set_prop_u32(node, "mix-n-match-prevention-status", 1);
     apple_dt_set_prop_u64(node, "unique-chip-id", t8030->ecid);
     // Update the display parameters
-    apple_dt_set_prop_u32(node, "display-scale", 2);
+    apple_dt_set_prop_u32(node, "display-scale", 3);
     node = apple_dt_get_node(root, "product");
     apple_dt_set_prop_u64(node, "display-corner-radius", 0x100000027);
     apple_dt_set_prop_u32(node, "oled-display", 1);
