@@ -4,7 +4,7 @@ Cross-platform Apple ARM device emulation, based on very heavily-modified QEMU c
 
 > [!CAUTION]
 > Please consider donating/tipping to help continue the project's development,
-> keeping it free and open-source.
+> keeping it free and open-source. well this is a fork so go to the real one this fork doesn't need money
 >
 > https://chefkiss.dev/donate/
 
