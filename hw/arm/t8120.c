@@ -322,7 +322,7 @@ static void t8030_update_device_tree(MachineState* machine, AppleDTNode* root)
     apple_dt_set_prop_strn(root, "regulatory-model-number", 32, t8030->regulatory_model);
 
     node = apple_dt_get_node(root, "chosen");
-    apple_dt_set_prop_u32(node, "chip-id", 0x8030);
+    apple_dt_set_prop_u32(node, "chip-id", 0x8120);
     apple_dt_set_prop_u32(node, "board-id", t8030->board_id);
     apple_dt_set_prop_u32(node, "certificate-production-status", 1);
     apple_dt_set_prop_u32(node, "certificate-security-mode", 1);
