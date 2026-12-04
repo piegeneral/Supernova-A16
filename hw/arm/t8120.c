@@ -83,7 +83,7 @@
     {                                                                                                    \
         _type##_t value;                                                                                 \
                                                                                                          \
-        value = APPLE_T8030(obj)->_name;                                                                 \
+        value = APPLE_T8120(obj)->_name;                                                                 \
         visit_type_##_type(v, name, &value, errp);                                                       \
     }                                                                                                    \
                                                                                                          \
