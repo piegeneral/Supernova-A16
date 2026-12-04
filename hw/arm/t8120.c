@@ -91,7 +91,7 @@
     { visit_type_##_type(v, name, &APPLE_T8120(obj)->_name, errp); }
 
 #define PROP_STR_GETTER_SETTER(_name)                                                                       \
-    static char* t8030_get_##_name(Object* obj, Error** errp) { return g_strdup(APPLE_T8030(obj)->_name); } \
+    static char* t8030_get_##_name(Object* obj, Error** errp) { return g_strdup(APPLE_T8120(obj)->_name); } \
                                                                                                             \
     static void t8030_set_##_name(Object* obj, const char* value, Error** errp)                             \
     {                                                                                                       \
