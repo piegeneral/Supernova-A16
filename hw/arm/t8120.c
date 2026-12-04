@@ -95,7 +95,7 @@
                                                                                                             \
     static void t8030_set_##_name(Object* obj, const char* value, Error** errp)                             \
     {                                                                                                       \
-        AppleT8030MachineState* t8030;                                                                      \
+        AppleT8120MachineState* t8030;                                                                      \
                                                                                                             \
         t8030 = APPLE_T8030(obj);                                                                           \
         g_free(t8030->_name);                                                                               \
