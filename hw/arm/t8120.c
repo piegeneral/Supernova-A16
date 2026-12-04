@@ -31,7 +31,7 @@
 #include "hw/arm/sep/sim.h"
 #include "hw/arm/sep/emu.h"
 #include "hw/arm/t8030-config.c.inc"
-#include "hw/arm/t8030.h"
+#include "hw/arm/t8120.h"
 #include "hw/audio/aop-audio.h"
 #include "hw/audio/cs35l27.h"
 #include "hw/audio/cs42l77.h"
