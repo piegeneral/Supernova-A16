@@ -97,7 +97,7 @@
     {                                                                                                       \
         AppleT8120MachineState* t8030;                                                                      \
                                                                                                             \
-        t8030 = APPLE_T8030(obj);                                                                           \
+        t8030 = APPLE_T8120(obj);                                                                           \
         g_free(t8030->_name);                                                                               \
         t8030->_name = g_strdup(value);                                                                     \
     }
