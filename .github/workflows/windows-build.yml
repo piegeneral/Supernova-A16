@@ -61,10 +61,15 @@ jobs:
           xmake-version: '3.0.0'
 
       - name: Configure Windows host build
-        run: xmake f -p mingw -a x86_64 --wxwidgets=n --hvf=n --kvm=n --whpx=n --slirp=n --libusb=n --curl=n -y
+        run: |
+          XMAKE="$(cygpath -u "$RUNNER_TOOL_CACHE")/xmake/3.0.0/x64/xmake.exe"
+          test -f "$XMAKE"
+          "$XMAKE" f -p mingw -a x86_64 --wxwidgets=n --hvf=n --kvm=n --whpx=n --slirp=n --libusb=n --curl=n -y
 
-      - name: Compile emulator
-        run: xmake -y
+      - name: Compile emulator and filesystem patcher
+        run: |
+          XMAKE="$(cygpath -u "$RUNNER_TOOL_CACHE")/xmake/3.0.0/x64/xmake.exe"
+          "$XMAKE" -y
 
       - name: Verify T8120 and A16 models are registered
         run: |
@@ -77,3 +82,7 @@ jobs:
           printf 'quit\n' | "$BIN" -machine t8120,boot-mode=dfu -m 6G -S \
             -display none -nodefaults -monitor stdio -serial none -no-reboot
           echo "T8120 machine initialization smoke test passed"
+          PATCHER="$(find build -type f -name 'inferno-fs-patcher.exe' -print -quit)"
+          test -n "$PATCHER"
+          "$PATCHER" --help
+          echo "Windows filesystem patcher executable is available: $PATCHER"
