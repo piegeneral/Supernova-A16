@@ -1,5 +1,5 @@
 local devices = {
-	{"apple_soc", "Apple SoC machines (T8030, S8000)", default = true, depends = {"tcg"}, selects = {
+	{"apple_soc", "Apple SoC machines (T8030, experimental T8120, S8000)", default = true, depends = {"tcg"}, selects = {
 		"i2c", "pci", "pci_devices", "pci_express", "pcie_port", "exynos4210_uart", "or_irq",
 		"unimp", "usb", "apple_ans", "apple_nvme_mmu", "apple_i2c", "apple_otg", "apple_typec", "apple_nvram",
 		"apple_sio", "apple_spmi", "apple_spmi_pmu", "apple_spmi_baseband", "apple_dart", "apple_sart",
