@@ -31,11 +31,19 @@ jobs:
         with:
           go-version: stable
 
-      - name: Install remotezip and IPSW parser
+      - name: Check out IPSW parser source
+        uses: actions/checkout@v4
+        with:
+          repository: blacktop/ipsw
+          ref: master
+          path: ipsw-source
+
+      - name: Install remotezip and build IPSW parser
         run: |
           python -m pip install --disable-pip-version-check remotezip==0.12.6
-          go install github.com/blacktop/ipsw/cmd/ipsw@latest
-          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          mkdir -p "$HOME/.local/bin"
+          go build -C ipsw-source -o "$HOME/.local/bin/ipsw" ./cmd/ipsw
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - name: Verify script and parser availability
         run: |
