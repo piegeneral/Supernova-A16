@@ -33,7 +33,7 @@ def walk(node: dict[str, Any], path: str = ""):
 
 def compatible_values(value: Any) -> list[str]:
     if isinstance(value, str):
-        return [part for part in value.split("\\0") if part]
+        return [part for part in value.split("\0") if part]
     if isinstance(value, list):
         return [str(part) for part in value if part]
     return []
@@ -52,7 +52,7 @@ def main() -> None:
     whitelist: set[str] = set()
     for literal in literals:
         decoded = bytes(literal, "utf-8").decode("unicode_escape")
-        whitelist.update(part for part in decoded.split("\\0") if part and part != "$")
+        whitelist.update(part for part in decoded.split("\0") if part and part != "$")
 
     occurrences: dict[str, list[str]] = defaultdict(list)
     for path, node in walk(tree):
@@ -88,7 +88,7 @@ def main() -> None:
             "entries without confirming the device model and its dependencies."
         ),
     }
-    OUT.write_text(json.dumps(report, indent=2, sort_keys=True) + "\\n", encoding="utf-8")
+    OUT.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print(json.dumps({
         "unique_compatible_count": report["unique_compatible_count"],
         "matched_compatible_count": report["matched_compatible_count"],
