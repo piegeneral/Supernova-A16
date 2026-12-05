@@ -65,36 +65,57 @@ def digest_hex(value: Any) -> str | None:
 
 
 def hash_and_verify(data: bytes, component: dict[str, Any], label: str) -> dict[str, Any]:
-    sha1 = hashlib.sha1(data).hexdigest()
-    sha256 = hashlib.sha256(data).hexdigest()
-    expected_sha1 = digest_hex(component.get("Digest"))
-    expected_sha256 = digest_hex(component.get("Digest2"))
+    # BuildManifest digest fields are binary values. Their lengths identify the
+    # digest algorithm; do not assume Digest is always SHA-1 or Digest2 SHA-256.
+    algorithms_by_digest_size = {
+        20: "sha1",
+        32: "sha256",
+        48: "sha384",
+        64: "sha512",
+    }
 
-    if expected_sha1 and sha1 != expected_sha1:
+    verified_digests: dict[str, dict[str, str]] = {}
+    for field_name in ("Digest", "Digest2"):
+        expected = digest_hex(component.get(field_name))
+        if not expected:
+            continue
+        if len(expected) % 2:
+            raise RuntimeError(
+                f"{label} {field_name} is not valid even-length hexadecimal"
+            )
+        digest_size = len(expected) // 2
+        algorithm = algorithms_by_digest_size.get(digest_size)
+        if algorithm is None:
+            raise RuntimeError(
+                f"{label} has unsupported {field_name} length: "
+                f"{digest_size} bytes ({len(expected)} hex characters)"
+            )
+
+        calculated = hashlib.new(algorithm, data).hexdigest()
+        if calculated != expected:
+            raise RuntimeError(
+                f"{label} {field_name} mismatch using {algorithm}: "
+                f"calculated={calculated}, manifest={expected}, "
+                f"bytes={len(data)}, digest_bytes={digest_size}, "
+                f"component_info={json.dumps(component.get('Info', {}), sort_keys=True, default=str)}"
+            )
+        verified_digests[field_name] = {
+            "algorithm": algorithm,
+            "value": calculated,
+        }
+
+    if not verified_digests:
         raise RuntimeError(
-            f"{label} SHA-1 mismatch: calculated={sha1}, manifest={expected_sha1}, "
-            f"bytes={len(data)}, Digest_type={type(component.get('Digest')).__name__}, "
-            f"component_info={json.dumps(component.get('Info', {}), sort_keys=True, default=str)}"
-        )
-    if expected_sha256 and sha256 != expected_sha256:
-        raise RuntimeError(
-            f"{label} SHA-256 mismatch: calculated={sha256}, manifest={expected_sha256}, "
-            f"bytes={len(data)}, Digest2_type={type(component.get('Digest2')).__name__}, "
-            f"component_info={json.dumps(component.get('Info', {}), sort_keys=True, default=str)}"
+            f"{label} has no supported manifest Digest or Digest2 to verify"
         )
 
     return {
         "size": len(data),
-        "sha1": sha1,
-        "sha256": sha256,
-        "manifest_sha1": expected_sha1,
-        "manifest_sha256": expected_sha256,
-        "manifest_digest_verified": bool(
-            (expected_sha1 and sha1 == expected_sha1)
-            or (expected_sha256 and sha256 == expected_sha256)
-        ),
+        "sha1": hashlib.sha1(data).hexdigest(),
+        "sha256": hashlib.sha256(data).hexdigest(),
+        "manifest_digests_verified": verified_digests,
+        "manifest_digest_verified": True,
     }
-
 
 def main() -> None:
     firmware = get_latest_signed_firmware()
