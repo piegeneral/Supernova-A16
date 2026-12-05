@@ -250,6 +250,79 @@ def main() -> None:
 
         artifacts = Path("artifacts")
         artifacts.mkdir(exist_ok=True)
+
+        # Keep the DeviceTree's memory declaration separate from the JSON
+        # parser's generic node inventory. The root declares two address cells
+        # and two size cells, so a conventional memory "reg" needs four
+        # 32-bit cells (16 bytes). ipsw currently decodes this D37AP node's
+        # four-byte zero value as integer 0; that is not a usable base/size
+        # tuple and must never be treated as physical RAM at address zero.
+        root = tree_json.get("device-tree", {})
+        root_address_cells = root.get("#address-cells")
+        root_size_cells = root.get("#size-cells")
+        memory_nodes: list[dict[str, Any]] = []
+
+        def collect_memory_nodes(node: Any, path: str = "") -> None:
+            if isinstance(node, dict):
+                for node_name, node_value in node.items():
+                    if not isinstance(node_value, dict):
+                        continue
+                    node_path = f"{path}/{node_name}"
+                    if node_value.get("device_type") == "memory":
+                        reg = node_value.get("reg")
+                        valid_tuple = (
+                            isinstance(reg, list)
+                            and isinstance(root_address_cells, int)
+                            and isinstance(root_size_cells, int)
+                            and len(reg) == root_address_cells + root_size_cells
+                        )
+                        memory_nodes.append({
+                            "path": node_path,
+                            "device_type": "memory",
+                            "reg_parsed": reg,
+                            "root_address_cells": root_address_cells,
+                            "root_size_cells": root_size_cells,
+                            "status": (
+                                "decoded_standard_reg"
+                                if valid_tuple
+                                else "unresolved_nonstandard_or_missing_reg"
+                            ),
+                            "usable_base": None,
+                            "usable_size": None,
+                            "note": (
+                                "A standard reg tuple is present; decode its cells "
+                                "according to the parent bus before using it."
+                                if valid_tuple
+                                else "The parsed reg is not a complete address/size cell "
+                                "tuple. Do not infer DRAM base or size from this node."
+                            ),
+                        })
+                    collect_memory_nodes(node_value, node_path)
+            elif isinstance(node, list):
+                for index, child in enumerate(node):
+                    collect_memory_nodes(child, f"{path}[{index}]")
+
+        collect_memory_nodes(root, "")
+        memory_audit = {
+            "device": PRODUCT_TYPE,
+            "board_config": BOARD_CONFIG,
+            "root_address_cells": root_address_cells,
+            "root_size_cells": root_size_cells,
+            "memory_nodes": memory_nodes,
+            "dram_layout_status": (
+                "resolved"
+                if memory_nodes and all(
+                    item["status"] == "decoded_standard_reg"
+                    for item in memory_nodes
+                )
+                else "unresolved_no_safe_dram_change"
+            ),
+            "policy": "Never substitute a guessed DRAM base or size for an invalid DeviceTree reg property.",
+        }
+        (artifacts / "d37ap-memory-map.json").write_text(
+            json.dumps(memory_audit, indent=2, sort_keys=True) + "\\n",
+            encoding="utf-8",
+        )
         # Preserve the exact manifest-verified IPSW members for subsequent
         # hardware and kernel analysis. These are not modified or re-encoded.
         (artifacts / "d37ap-devicetree.im4p").write_bytes(device_tree)
@@ -279,7 +352,7 @@ def main() -> None:
             "variant": identity.get("Info", {}).get("Variant"),
             "restore_behavior": identity.get("Info", {}).get("RestoreBehavior"),
         },
-        "device_tree_artifact": "d37ap-devicetree.im4p",
+        "device_tree_artifact": "d37ap-devicetree.im4p",\n        "memory_map_artifact": "d37ap-memory-map.json",
         "full_ipsw_downloaded": False,
         "component_binaries_persisted": True,
     }
