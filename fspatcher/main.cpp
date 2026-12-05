@@ -41,7 +41,7 @@ namespace
             function();
         }
         catch (const std::exception& e) {
-            std::cerr << "Warning: Failed to apply " << name << " patches: " << e.what() << ".\\n";
+            std::cerr << "Warning: Failed to apply " << name << " patches: " << e.what() << ".\n";
         }
     }
 
