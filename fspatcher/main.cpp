@@ -29,6 +29,22 @@
 namespace
 {
 
+    /*
+     * Framework layouts and private symbols vary between iOS releases.
+     * Keep a missing optional patch from aborting all other compatible
+     * patches; report the failure and continue with the remaining images.
+     */
+    template <typename Function>
+    static void apply_patch(const char* name, Function&& function)
+    {
+        try {
+            function();
+        }
+        catch (const std::exception& e) {
+            std::cerr << "Warning: Failed to apply " << name << " patches: " << e.what() << ".\\n";
+        }
+    }
+
     class CoreImagePatches
     {
         CacheAnalyser::Image image;
@@ -684,23 +700,14 @@ namespace
 
         std::cout << "Building patches...\n";
         if (!no_sw) {
-            CoreImagePatches(analyser, assembler).apply();
-            QuartzCorePatches(analyser, assembler).apply();
-            SpringBoardFoundationPatches(analyser, assembler).apply();
-            CMCapturePatches(analyser, assembler).apply();
-            NeutrinoCorePatches(analyser, assembler).apply();
-            try {
-                ClockKitUIPatches(analyser, assembler).apply();
-            }
-            catch (const std::exception& e) {
-                std::cerr << "Warning: Failed to apply ClockKitUI patches: " << e.what() << ".\n";
-            }
-            try {
-                PosterBoardPatches(analyser, assembler).apply();
-            }
-            catch (const std::exception& e) {
-                std::cerr << "Warning: Failed to apply PosterBoard patches: " << e.what() << ".\n";
-            }
+            apply_patch("CoreImage", [&] { CoreImagePatches(analyser, assembler).apply(); });
+            apply_patch("QuartzCore", [&] { QuartzCorePatches(analyser, assembler).apply(); });
+            apply_patch("SpringBoardFoundation",
+                        [&] { SpringBoardFoundationPatches(analyser, assembler).apply(); });
+            apply_patch("CMCapture", [&] { CMCapturePatches(analyser, assembler).apply(); });
+            apply_patch("NeutrinoCore", [&] { NeutrinoCorePatches(analyser, assembler).apply(); });
+            apply_patch("ClockKitUI", [&] { ClockKitUIPatches(analyser, assembler).apply(); });
+            apply_patch("PosterBoard", [&] { PosterBoardPatches(analyser, assembler).apply(); });
         }
         if (unredact_logs) { LibSystemTracePatches(analyser, assembler).apply(); }
         try {
