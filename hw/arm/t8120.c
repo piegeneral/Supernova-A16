@@ -1167,7 +1167,7 @@ static void t8030_init(MachineState* machine)
         cluster_id = i > 3;
         local_i    = i - (cluster_id == 0 ? 0 : 4);
         t8030->cpus[i] =
-            apple_a13_create(name, i, local_i | (cluster_id << 8), cluster_id, cluster_id == 0 ? 'E' : 'P');
+            apple_a16_create(name, i, local_i | (cluster_id << 8), cluster_id, cluster_id == 0 ? 'E' : 'P');
 
         object_property_add_child(OBJECT(&t8030->clusters[cluster_id]), DEVICE(t8030->cpus[i])->id,
                                   OBJECT(t8030->cpus[i]));
