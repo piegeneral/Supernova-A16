@@ -35,7 +35,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: blacktop/ipsw
-          ref: master
+          ref: 8df47d8e05fd4046d5c9e45a0d28ee0094c4be4f
           path: ipsw-source
 
       - name: Install remotezip and build IPSW parser
