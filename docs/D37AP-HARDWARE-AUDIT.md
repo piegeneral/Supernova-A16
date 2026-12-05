@@ -82,11 +82,13 @@ DeviceTree address translation. No speculative AIC address change is made here.
 
 ### Kernelcache
 
-The verified kernelcache is required for subsequent kernel analysis. The firmware
-workflow now retains the exact extracted DeviceTree IM4P and kernelcache members
-in its Actions artifact, alongside their JSON report and parsed DeviceTree. These
-are raw IPSW members, not a claim that the kernelcache has been decrypted or that
-the kernel has booted.
+The firmware workflow retains the exact extracted DeviceTree IM4P and raw
+kernelcache member in its Actions artifact, alongside their JSON report and
+parsed DeviceTree. The raw kernelcache was successfully decompressed by the
+pinned `ipsw` parser into a 69,058,560-byte Mach-O image. Its version metadata
+reports Darwin 27.2.0, XNU 13432.42.3~28, RELEASE, ARM64, CPU T8120. This is
+kernel-image extraction and inspection only; it is not evidence that XNU has
+executed in QEMU.
 
 ## Next engineering checkpoints
 
