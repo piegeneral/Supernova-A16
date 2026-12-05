@@ -104,35 +104,100 @@ def main() -> None:
         build_manifest = plistlib.loads(manifest_bytes)
 
         identities = build_manifest.get("BuildIdentities", [])
-        matches = [
-            identity
-            for identity in identities
-            if str(identity.get("Info", {}).get("DeviceClass", "")).upper() == BOARD_CONFIG
-        ]
-        if len(matches) != 1:
-            found = sorted(
-                {
-                    str(identity.get("Info", {}).get("DeviceClass", ""))
-                    for identity in identities
-                }
-            )
-            raise RuntimeError(
-                f"Expected exactly one {BOARD_CONFIG} BuildIdentity; found {len(matches)}. "
-                f"DeviceClass values: {found}"
-            )
-
-        identity = matches[0]
-        product = identity.get("Info", {}).get("ProductType")
-        if product and product != PRODUCT_TYPE:
-            raise RuntimeError(f"BuildIdentity product mismatch: {product}")
-
-        dt_path, dt_component = component_path(identity, "DeviceTree")
-        kc_path, kc_component = component_path(identity, "KernelCache")
-
         names = set(archive.namelist())
-        for path in (dt_path, kc_path):
-            if path not in names:
-                raise RuntimeError(f"BuildManifest component is missing from IPSW: {path}")
+
+        # A restore manifest can contain multiple BuildIdentities for the same
+        # board (for example, different restore behaviors). Do not assume that
+        # DeviceClass uniquely identifies one entry. Keep only identities for
+        # this exact product that expose both required components in the IPSW.
+        candidates: list[tuple[int, dict[str, Any], str, dict[str, Any], str, dict[str, Any]]] = []
+        rejected: list[str] = []
+        for index, candidate in enumerate(identities):
+            info = candidate.get("Info", {})
+            device_class = str(info.get("DeviceClass", "")).upper()
+            product_type = info.get("ProductType")
+            if device_class != BOARD_CONFIG:
+                continue
+            if product_type and product_type != PRODUCT_TYPE:
+                rejected.append(
+                    f"identity[{index}] product mismatch: {product_type!r}"
+                )
+                continue
+            try:
+                candidate_dt_path, candidate_dt_component = component_path(candidate, "DeviceTree")
+                candidate_kc_path, candidate_kc_component = component_path(candidate, "KernelCache")
+            except RuntimeError as error:
+                rejected.append(f"identity[{index}]: {error}")
+                continue
+            missing = [
+                path for path in (candidate_dt_path, candidate_kc_path)
+                if path not in names
+            ]
+            if missing:
+                rejected.append(f"identity[{index}] missing IPSW members: {missing}")
+                continue
+            candidates.append((
+                index, candidate, candidate_dt_path, candidate_dt_component,
+                candidate_kc_path, candidate_kc_component
+            ))
+
+        if not candidates:
+            found = sorted({
+                str(identity.get("Info", {}).get("DeviceClass", ""))
+                for identity in identities
+            })
+            raise RuntimeError(
+                f"No usable {BOARD_CONFIG}/{PRODUCT_TYPE} BuildIdentity contains "
+                f"both DeviceTree and KernelCache. DeviceClass values: {found}. "
+                f"Rejected candidates: {rejected}"
+            )
+
+        # Collapse entries only when both component paths and their manifest
+        # digests are identical. If they differ, stop and print their metadata
+        # rather than silently selecting an unverified restore variant.
+        def component_signature(path: str, component: dict[str, Any]) -> tuple[str, str | None, str | None]:
+            return (
+                path,
+                digest_hex(component.get("Digest")),
+                digest_hex(component.get("Digest2")),
+            )
+
+        signatures: dict[tuple[Any, ...], list[tuple[int, dict[str, Any], str, dict[str, Any], str, dict[str, Any]]]] = {}
+        for candidate in candidates:
+            index, identity, candidate_dt_path, candidate_dt_component, candidate_kc_path, candidate_kc_component = candidate
+            signature = (
+                component_signature(candidate_dt_path, candidate_dt_component),
+                component_signature(candidate_kc_path, candidate_kc_component),
+            )
+            signatures.setdefault(signature, []).append(candidate)
+
+        if len(signatures) != 1:
+            details = []
+            for index, identity, candidate_dt_path, candidate_dt_component, candidate_kc_path, candidate_kc_component in candidates:
+                info = identity.get("Info", {})
+                details.append({
+                    "identity_index": index,
+                    "product_type": info.get("ProductType"),
+                    "device_class": info.get("DeviceClass"),
+                    "variant": info.get("Variant"),
+                    "restore_behavior": info.get("RestoreBehavior"),
+                    "device_tree_path": candidate_dt_path,
+                    "kernelcache_path": candidate_kc_path,
+                })
+            raise RuntimeError(
+                "Multiple non-equivalent D37AP BuildIdentities contain the required "
+                "components; refusing to guess which restore variant to use. "
+                f"Candidates: {json.dumps(details, sort_keys=True)}"
+            )
+
+        equivalent_candidates = next(iter(signatures.values()))
+        selected = equivalent_candidates[0]
+        identity_index, identity, dt_path, dt_component, kc_path, kc_component = selected
+        print(
+            f"Selected BuildIdentity index {identity_index}; "
+            f"{len(equivalent_candidates)} equivalent D37AP identities share "
+            "the same DeviceTree and KernelCache paths/digests."
+        )
 
         # Read only these two ZIP members. Neither the full IPSW nor either member
         # is persisted in the repository or uploaded as a binary artifact.
