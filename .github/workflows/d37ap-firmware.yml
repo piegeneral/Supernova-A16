@@ -37,9 +37,9 @@ jobs:
           go install github.com/blacktop/ipsw@latest
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
-      - name: Verify parser availability
+      - name: Verify script and parser availability
         run: |
-          ipsw version
+          python -m py_compile .github/scripts/fetch_d37ap_firmware.py
           ipsw dtree --help
 
       - name: Fetch and inspect D37AP components using HTTP ranges
