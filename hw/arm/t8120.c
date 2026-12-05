@@ -142,7 +142,8 @@
 
 #define DWC2_IRQ (495)
 
-#define NUM_UARTS (9)
+#define T8120_UART0_BASE (0x235200000ULL)
+#define T8120_UART0_IRQ  (644)
 
 #define ANS_SIZE   (0x3D24000)
 #define SIO_SIZE   (0x114000)
@@ -1194,9 +1195,13 @@ static void t8030_init(MachineState* machine)
         sysbus_connect_irq(t8030->aic, i, qdev_get_gpio_in(DEVICE(t8030->cpus[i]), ARM_CPU_IRQ));
     }
 
-    for (i = 0; i < NUM_UARTS; ++i) {
-        apple_uart_create(0x235200000 + (0x4000 * i), t8030_irq(t8030, 0x1B3 + i), serial_hd(i));
-    }
+    /*
+     * D37AP (iPhone15,4), iOS 27.2.1 build 24B156 DeviceTree:
+     * arm-io/uart0 has reg <0x35200000 0x4000> and interrupt 644.
+     * The arm-io ranges translate the UART window to 0x235200000.
+     * Do not inherit the nine-port T8030 UART layout or its IRQ sequence.
+     */
+    apple_uart_create(T8120_UART0_BASE, t8030_irq(t8030, T8120_UART0_IRQ), serial_hd(0));
 
     /*
      * DT reg indices:
