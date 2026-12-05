@@ -1,0 +1,90 @@
+# D37AP Hardware Audit
+
+Source: Apple iPhone15,4 (D37AP) restore firmware, iOS 27.2.1 build 24B156.
+The DeviceTree and kernelcache members were extracted from the IPSW with HTTP range
+requests and checked against the corresponding BuildManifest.plist SHA-384 digests.
+The full IPSW was not downloaded.
+
+## Confirmed DeviceTree facts
+
+### CPU topology
+
+The parsed `/cpus` node contains six CPU nodes:
+
+| CPU node | Compatible | `reg` / MPIDR value | Cluster |
+|---|---|---:|---|
+| cpu0 | apple,sawtooth | 0x000 | 0 / E |
+| cpu1 | apple,sawtooth | 0x001 | 0 / E |
+| cpu2 | apple,sawtooth | 0x002 | 0 / E |
+| cpu3 | apple,sawtooth | 0x003 | 0 / E |
+| cpu4 | apple,everest | 0x100 | 1 / P |
+| cpu5 | apple,everest | 0x101 | 1 / P |
+
+The current machine creation logic uses four E-cluster CPUs followed by two P-cluster
+CPUs, with MPIDR values matching the DeviceTree. This part of the topology agrees
+with the inspected firmware data. It does not prove the CPU model's instruction or
+system-register behavior is complete.
+
+### AIC interrupt controller
+
+The DeviceTree reports:
+
+- `compatible`: `aic,2`
+- `reg`: address `0x3b0c0000`, size `0x20000`
+- `#main-cpus`: 6
+- phandle: 32
+
+The machine creates an Apple AIC and connects six CPU interrupt inputs. The
+per-CPU MMIO windows in the emulator are not the same field as the single
+DeviceTree `reg` tuple; their relationship still needs verification against the
+AIC implementation and firmware before changing those mappings.
+
+### UART
+
+The DeviceTree contains one AP UART node:
+
+- Node: `/arm-io/uart0`
+- `compatible`: `uart-1,samsung`
+- Child-bus register offset: `0x35200000`
+- Size: `0x4000`
+- Interrupt: `644`
+
+The emulator previously created nine UARTs at successive addresses and assigned
+interrupts beginning at `0x1b3`, inherited from the older T8030 layout. That does
+not match the D37AP DeviceTree. The T8120 machine now creates one UART at
+`0x235200000` and connects it to AIC input `644`.
+
+This is a source-data correction; early XNU serial output has not yet been
+demonstrated in a QEMU boot.
+
+## Not yet safe to change
+
+### DRAM layout
+
+The JSON parser output for the top-level `/memory` node exposes `reg: 0`, which
+does not provide a usable base/size tuple. The existing `DRAM_BASE` and RAM
+configuration must not be changed based on this incomplete representation.
+We need a raw-cell-aware extraction of the memory node and corroborating firmware
+data before changing DRAM placement or size.
+
+### AIC MMIO layout
+
+The AIC's DeviceTree register tuple and the emulator's per-CPU MMIO mappings need
+to be reconciled by inspecting the AIC model's MMIO region definitions and the
+DeviceTree address translation. No speculative AIC address change is made here.
+
+### Kernelcache
+
+The verified kernelcache is required for subsequent kernel analysis. The firmware
+workflow now retains the exact extracted DeviceTree IM4P and kernelcache members
+in its Actions artifact, alongside their JSON report and parsed DeviceTree. These
+are raw IPSW members, not a claim that the kernelcache has been decrypted or that
+the kernel has booted.
+
+## Next engineering checkpoints
+
+1. Confirm Linux and Windows builds for the UART correction.
+2. Confirm the firmware workflow uploads both verified binary members.
+3. Inspect the AIC MMIO model and reconcile its register windows with D37AP data.
+4. Extract DRAM cells without lossy JSON conversion.
+5. Add early boot diagnostics and perform an actual QEMU kernel boot test.
