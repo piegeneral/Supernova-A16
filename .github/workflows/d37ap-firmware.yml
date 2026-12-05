@@ -71,8 +71,17 @@ jobs:
           version_status=$?
           if [ "$version_status" -ne 0 ]; then
             printf 'Kernelcache decompressed, but ipsw could not read its Mach-O version (exit %s).\\n' "$version_status" > artifacts/d37ap-kernel-analysis.txt
-          else
-            echo "Kernelcache decompressed and kernel version metadata extracted."
+            exit 0
+          fi
+          ipsw macho info --json artifacts/d37ap-kernelcache.release.iphone15b.decompressed > artifacts/d37ap-kernel-macho-info.json
+          macho_status=$?
+          if [ "$macho_status" -ne 0 ]; then
+            printf 'Kernelcache decompressed and versioned, but Mach-O info extraction failed (exit %s).\\n' "$macho_status" > artifacts/d37ap-kernel-analysis.txt
+          fi
+          ipsw kernel info artifacts/d37ap-kernelcache.release.iphone15b.decompressed --symbols --filter '(?i)(phys.*(base|size)|(base|size).*phys|virt.*(base|size)|(base|size).*virt|kernel.*slide)' > artifacts/d37ap-kernel-memory-symbols.txt 2>&1
+          symbols_status=$?
+          if [ "$symbols_status" -ne 0 ]; then
+            printf 'Kernelcache version and Mach-O inspection completed, but filtered symbol inspection failed (exit %s).\\n' "$symbols_status" >> artifacts/d37ap-kernel-analysis.txt
           fi
 
       - name: Upload parsed hardware data and verification report
