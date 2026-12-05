@@ -9,6 +9,7 @@ on:
       - ".github/scripts/fetch_d37ap_firmware.py"
       - ".github/scripts/audit_d37ap_devtree.py"
       - ".github/scripts/investigate_d37ap_memory.py"
+      - ".github/scripts/extract_d37ap_kernel_ram_clues.py"
       - ".github/workflows/d37ap-firmware.yml"
 
 permissions:
@@ -89,6 +90,11 @@ jobs:
         run: |
           python -m py_compile .github/scripts/investigate_d37ap_memory.py
           python .github/scripts/investigate_d37ap_memory.py
+
+      - name: Extract RAM and boot-argument clues from genuine kernelcache
+        run: |
+          python -m py_compile .github/scripts/extract_d37ap_kernel_ram_clues.py
+          python .github/scripts/extract_d37ap_kernel_ram_clues.py
 
       - name: Upload parsed hardware data and verification report
         uses: actions/upload-artifact@v4
