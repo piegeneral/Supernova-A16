@@ -147,7 +147,7 @@ def main() -> None:
         dt_file.write_bytes(device_tree)
 
         parsed = subprocess.run(
-            ["ipsw", "dtree", str(dt_file), "--json", "--no-color"],
+            ["ipsw", "dtree", str(dt_file), "--json"],
             check=True,
             capture_output=True,
             text=True,
