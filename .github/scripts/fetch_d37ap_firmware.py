@@ -352,7 +352,8 @@ def main() -> None:
             "variant": identity.get("Info", {}).get("Variant"),
             "restore_behavior": identity.get("Info", {}).get("RestoreBehavior"),
         },
-        "device_tree_artifact": "d37ap-devicetree.im4p",\n        "memory_map_artifact": "d37ap-memory-map.json",
+        "device_tree_artifact": "d37ap-devicetree.im4p",
+        "memory_map_artifact": "d37ap-memory-map.json",
         "full_ipsw_downloaded": False,
         "component_binaries_persisted": True,
     }
