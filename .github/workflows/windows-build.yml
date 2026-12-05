@@ -1,0 +1,82 @@
+name: Windows build
+
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Windows x86_64 host
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up MSYS2 MinGW64
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            base-devel
+            git
+            mingw-w64-x86_64-toolchain
+            mingw-w64-x86_64-pkgconf
+            mingw-w64-x86_64-python
+            mingw-w64-x86_64-ninja
+            mingw-w64-x86_64-cmake
+            mingw-w64-x86_64-glib2
+            mingw-w64-x86_64-zlib
+            mingw-w64-x86_64-nettle
+            mingw-w64-x86_64-libtasn1
+            mingw-w64-x86_64-lz4
+            mingw-w64-x86_64-gnutls
+            mingw-w64-x86_64-libslirp
+            mingw-w64-x86_64-libpng
+            mingw-w64-x86_64-libusb
+            mingw-w64-x86_64-libcurl
+            mingw-w64-x86_64-libssh
+            mingw-w64-x86_64-lzo2
+            mingw-w64-x86_64-bzip2
+            mingw-w64-x86_64-libjpeg-turbo
+            mingw-w64-x86_64-SDL2
+
+      - name: Build and install Apple's LZFSE library
+        run: |
+          git clone --depth 1 https://github.com/lzfse/lzfse.git /tmp/lzfse
+          make -C /tmp/lzfse -j2
+          make -C /tmp/lzfse install INSTALL_PREFIX=/usr/local
+          test -f /usr/local/include/lzfse.h
+          test -f /usr/local/lib/liblzfse.a
+
+      - name: Install XMake
+        uses: xmake-io/github-action-setup-xmake@v1
+        with:
+          xmake-version: '3.0.0'
+
+      - name: Configure Windows host build
+        run: xmake f -p mingw -a x86_64 --wxwidgets=n --hvf=n --kvm=n --whpx=n -y
+
+      - name: Compile emulator
+        run: xmake -y
+
+      - name: Verify T8120 and A16 models are registered
+        run: |
+          BIN="$(find build -type f -name 'inferno-aarch64.exe' -print -quit)"
+          test -n "$BIN"
+          "$BIN" -machine help | grep -q 't8120'
+          "$BIN" -cpu help | grep -q 'apple-a16-cpu'
+          echo "T8120 machine and Apple A16 CPU model are registered in $BIN"
+          echo "Starting a headless 6 GiB T8120 instance in DFU mode"
+          printf 'quit\n' | "$BIN" -machine t8120,boot-mode=dfu -m 6G -S \
+            -display none -nodefaults -monitor stdio -serial none -no-reboot
+          echo "T8120 machine initialization smoke test passed"
