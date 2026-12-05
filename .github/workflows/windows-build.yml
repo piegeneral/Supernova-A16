@@ -40,10 +40,7 @@ jobs:
             mingw-w64-x86_64-libtasn1
             mingw-w64-x86_64-lz4
             mingw-w64-x86_64-gnutls
-            mingw-w64-x86_64-libslirp
             mingw-w64-x86_64-libpng
-            mingw-w64-x86_64-libusb
-            mingw-w64-x86_64-libcurl
             mingw-w64-x86_64-libssh
             mingw-w64-x86_64-lzo2
             mingw-w64-x86_64-bzip2
@@ -64,7 +61,7 @@ jobs:
           xmake-version: '3.0.0'
 
       - name: Configure Windows host build
-        run: xmake f -p mingw -a x86_64 --wxwidgets=n --hvf=n --kvm=n --whpx=n -y
+        run: xmake f -p mingw -a x86_64 --wxwidgets=n --hvf=n --kvm=n --whpx=n --slirp=n --libusb=n --curl=n -y
 
       - name: Compile emulator
         run: xmake -y
