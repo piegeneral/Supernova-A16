@@ -250,6 +250,10 @@ def main() -> None:
 
         artifacts = Path("artifacts")
         artifacts.mkdir(exist_ok=True)
+        # Preserve the exact manifest-verified IPSW members for subsequent
+        # hardware and kernel analysis. These are not modified or re-encoded.
+        (artifacts / "d37ap-devicetree.im4p").write_bytes(device_tree)
+        (artifacts / "d37ap-kernelcache.release.iphone15b").write_bytes(kernelcache)
         (artifacts / "d37ap-devicetree.json").write_text(
             json.dumps(tree_json, indent=2, sort_keys=True) + "\n",
             encoding="utf-8",
@@ -263,9 +267,21 @@ def main() -> None:
         "build": firmware.get("buildid"),
         "firmware_url": url,
         "device_tree": {"ipsw_path": dt_path, **dt_hashes},
-        "kernelcache": {"ipsw_path": kc_path, **kc_hashes},
+        "kernelcache": {
+            "ipsw_path": kc_path,
+            "artifact": "d37ap-kernelcache.release.iphone15b",
+            **kc_hashes,
+        },
+        "selected_build_identity": {
+            "index": identity_index,
+            "product_type": identity.get("Info", {}).get("ProductType"),
+            "device_class": identity.get("Info", {}).get("DeviceClass"),
+            "variant": identity.get("Info", {}).get("Variant"),
+            "restore_behavior": identity.get("Info", {}).get("RestoreBehavior"),
+        },
+        "device_tree_artifact": "d37ap-devicetree.im4p",
         "full_ipsw_downloaded": False,
-        "component_binaries_persisted": False,
+        "component_binaries_persisted": True,
     }
     (Path("artifacts") / "d37ap-firmware-report.json").write_text(
         json.dumps(report, indent=2, sort_keys=True) + "\n",
@@ -274,7 +290,7 @@ def main() -> None:
 
     print(json.dumps(report, indent=2, sort_keys=True))
     print("Parsed DeviceTree JSON: artifacts/d37ap-devicetree.json")
-    print("Temporary component bytes were removed when the job exited.")
+    print("Verified DeviceTree and kernelcache binaries are retained in the workflow artifact.")
 
 
 if __name__ == "__main__":
