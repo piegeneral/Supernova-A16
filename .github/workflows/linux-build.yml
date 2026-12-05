@@ -75,3 +75,7 @@ jobs:
           "$BIN" -machine help | grep -q 't8120'
           "$BIN" -cpu help | grep -q 'apple-a16-cpu'
           echo "T8120 machine and Apple A16 CPU model are registered in $BIN"
+          PATCHER="$(find build -type f -name 'inferno-fs-patcher' -print -quit)"
+          test -n "$PATCHER"
+          "$PATCHER" --help
+          echo "SpringBoard-aware filesystem patcher is built: $PATCHER"
