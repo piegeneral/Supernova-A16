@@ -56,15 +56,28 @@ jobs:
       - name: Audit DeviceTree against T8120 machine configuration
         run: python .github/scripts/audit_d37ap_devtree.py artifacts/d37ap-devicetree.json
 
+      - name: Decompress and inspect the verified kernelcache
+        shell: bash
+        run: |
+          set +e
+          ipsw kernel dec artifacts/d37ap-kernelcache.release.iphone15b --output artifacts
+          decode_status=$?
+          if [ "$decode_status" -ne 0 ]; then
+            printf 'Kernelcache decompression did not complete (exit %s). The verified raw IM4P is retained.\\n' "$decode_status" > artifacts/d37ap-kernel-analysis.txt
+            exit 0
+          fi
+          ipsw kernel version artifacts/d37ap-kernelcache.release.iphone15b.decompressed --json > artifacts/d37ap-kernel-version.json
+          version_status=$?
+          if [ "$version_status" -ne 0 ]; then
+            printf 'Kernelcache decompressed, but ipsw could not read its Mach-O version (exit %s).\\n' "$version_status" > artifacts/d37ap-kernel-analysis.txt
+          else
+            echo "Kernelcache decompressed and kernel version metadata extracted."
+          fi
+
       - name: Upload parsed hardware data and verification report
         uses: actions/upload-artifact@v4
         with:
           name: supernova-a16-d37ap-hardware-data
-          path: |
-            artifacts/d37ap-devicetree.json
-            artifacts/d37ap-hardware-audit.json
-            artifacts/d37ap-devicetree.im4p
-            artifacts/d37ap-kernelcache.release.iphone15b
-            artifacts/d37ap-firmware-report.json
+          path: artifacts/
           if-no-files-found: error
           retention-days: 14
