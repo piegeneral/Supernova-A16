@@ -40,7 +40,7 @@ namespace
     {
         try {
             function();
-            std::cout << "Applied " << name << " patches.\\n";
+            std::cout << "Applied " << name << " patches.\n";
         }
         catch (const std::exception& e) {
             std::cerr << "Warning: Failed to apply " << name << " patches: " << e.what() << ".\n";
