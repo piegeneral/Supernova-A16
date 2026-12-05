@@ -90,6 +90,12 @@ reports Darwin 27.2.0, XNU 13432.42.3~28, RELEASE, ARM64, CPU T8120. This is
 kernel-image extraction and inspection only; it is not evidence that XNU has
 executed in QEMU.
 
+The decompressed Mach-O fileset also contains entries for
+`com.apple.driver.AppleT8120`, `AppleT8120PMGR`, `AppleT8120CLPC`,
+`AppleT8120PCIe`, `AppleInterruptControllerV2`, and
+`AppleSamsungSerial`. This confirms that the matching T8120, AIC-v2, and
+Samsung serial driver families are present in this exact kernel image.
+
 ## Next engineering checkpoints
 
 1. Confirm Linux and Windows builds for the AIC/UART corrections and headless T8120 smoke test.
