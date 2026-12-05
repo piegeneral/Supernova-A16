@@ -569,14 +569,18 @@ static AppleA13State* apple_apple_cpu_create(const char* type, bool is_a16, cons
     switch (cluster_type) {
         case 'P':
             mpidr |= (1 << ARM_AFF2_SHIFT);
-            if (!is_a16) {
-                cpu->midr = REG_FIELD_DP64(cpu->midr, MIDR_EL1, PARTNUM, 0x12);
-            }
+            /*
+             * A16 Everest performance core. XNU identifies this as
+             * MIDR_CRETE_EVEREST (part number 0x041).
+             */
+            cpu->midr = REG_FIELD_DP64(cpu->midr, MIDR_EL1, PARTNUM, is_a16 ? 0x041 : 0x12);
             break;
         case 'E':
-            if (!is_a16) {
-                cpu->midr = REG_FIELD_DP64(cpu->midr, MIDR_EL1, PARTNUM, 0x13);
-            }
+            /*
+             * A16 Sawtooth efficiency core. XNU identifies this as
+             * MIDR_CRETE_SAWTOOTH (part number 0x040).
+             */
+            cpu->midr = REG_FIELD_DP64(cpu->midr, MIDR_EL1, PARTNUM, is_a16 ? 0x040 : 0x13);
             break;
         case 'S':
             mpidr |= (0xb << ARM_AFF1_SHIFT);
