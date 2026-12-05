@@ -1732,6 +1732,7 @@ static void t8030_class_init(ObjectClass* klass, const void* data)
     mc->init              = t8030_init;
     mc->reset             = t8030_reset;
     mc->max_cpus          = A13_MAX_CPU + 1;
+    mc->default_cpus       = A13_MAX_CPU;
     mc->default_cpu_type  = TYPE_APPLE_A16;
     mc->minimum_page_bits = 14;
     mc->default_ram_size  = 4 * GiB;
