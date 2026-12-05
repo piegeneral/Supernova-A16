@@ -53,10 +53,8 @@ jobs:
       - name: Build and install Apple's LZFSE library
         run: |
           git clone --depth 1 https://github.com/lzfse/lzfse.git /tmp/lzfse
-          cmake -S /tmp/lzfse -B /tmp/lzfse/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr/local
-          cmake --build /tmp/lzfse/build --parallel 2
-          sudo cmake --install /tmp/lzfse/build
-          sudo ldconfig
+          make -C /tmp/lzfse -j2
+          sudo make -C /tmp/lzfse install INSTALL_PREFIX=/usr/local
 
       - name: Install XMake
         uses: xmake-io/github-action-setup-xmake@v1
