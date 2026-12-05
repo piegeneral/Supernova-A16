@@ -222,6 +222,23 @@ def main() -> None:
         equivalent_candidates = next(iter(signatures.values()))
         selected = equivalent_candidates[0]
         identity_index, identity, dt_path, dt_component, kc_path, kc_component = selected
+
+        # Inventory secure-boot-related components from the exact selected
+        # BuildIdentity. Do not assume component names or download arbitrary
+        # firmware members; record only entries actually present in this IPSW.
+        secure_component_inventory = []
+        for component_name, component_data in identity.get("Manifest", {}).items():
+            searchable = component_name.lower()
+            component_path_value = component_data.get("Info", {}).get("Path")
+            if any(token in searchable for token in ("sptm", "txm", "trustedexecution", "securepagetable", "trustcache", "roothash", "sep")):
+                secure_component_inventory.append({
+                    "component_name": component_name,
+                    "ipsw_path": component_path_value,
+                    "archive_member_present": bool(component_path_value and component_path_value in names),
+                    "digest": digest_hex(component_data.get("Digest")),
+                    "digest2": digest_hex(component_data.get("Digest2")),
+                })
+        secure_component_inventory.sort(key=lambda item: item["component_name"])
         print(
             f"Selected BuildIdentity index {identity_index}; "
             f"{len(equivalent_candidates)} equivalent D37AP identities share "
@@ -345,6 +362,7 @@ def main() -> None:
             "artifact": "d37ap-kernelcache.release.iphone15b",
             **kc_hashes,
         },
+        "secure_boot_component_inventory": secure_component_inventory,
         "selected_build_identity": {
             "index": identity_index,
             "product_type": identity.get("Info", {}).get("ProductType"),
