@@ -16,14 +16,15 @@
 #include "system/kvm.h"
 
 #define TYPE_APPLE_T8120 MACHINE_TYPE_NAME("t8120")
-#define APPLE_T8120(obj) OBJECT_CHECK(AppleT8120MachineState, (obj), TYPE_APPLE_T8120)
+OBJECT_DECLARE_TYPE(AppleT8120MachineState, AppleT8120MachineClass, APPLE_T8120)
 
-typedef struct {
+struct AppleT8120MachineClass {
     MachineClass parent;
-} AppleT8120MachineClass;
+};
 
-typedef struct {
+struct AppleT8120MachineState {
     MachineState parent;
+    /* The A16 CPU implementation currently reuses the A13 state layout. */
     AppleA13State*  cpus[A13_MAX_CPU];
     AppleA13Cluster clusters[A13_MAX_CLUSTER];
     SysBusDevice*   aic;
@@ -47,4 +48,4 @@ typedef struct {
     char*           regulatory_model;
     uint32_t        disp_width;
     uint32_t        disp_height;
-} AppleT8120MachineState;
+};
