@@ -103,27 +103,27 @@
     }
 
 #define PROP_GETTER_SETTER(_type, _name)                                                                       \
-    static void t8030_set_##_name(Object* obj, _type value, Error** errp) { APPLE_T8030(obj)->_name = value; } \
+    static void t8030_set_##_name(Object* obj, _type value, Error** errp) { APPLE_T8120(obj)->_name = value; } \
                                                                                                                \
-    static _type t8030_get_##_name(Object* obj, Error** errp) { return APPLE_T8030(obj)->_name; }
+    static _type t8030_get_##_name(Object* obj, Error** errp) { return APPLE_T8120(obj)->_name; }
 
 #define PROP_BOOT_STR_GETTER_SETTER(_name)                                                                            \
-    static char* t8030_get_##_name(Object* obj, Error** errp) { return g_strdup(APPLE_T8030(obj)->boot_info._name); } \
+    static char* t8030_get_##_name(Object* obj, Error** errp) { return g_strdup(APPLE_T8120(obj)->boot_info._name); } \
                                                                                                                       \
     static void t8030_set_##_name(Object* obj, const char* value, Error** errp)                                       \
     {                                                                                                                 \
         AppleBootInfo* info;                                                                                          \
                                                                                                                       \
-        info = &APPLE_T8030(obj)->boot_info;                                                                          \
+        info = &APPLE_T8120(obj)->boot_info;                                                                          \
         g_free(info->_name);                                                                                          \
         info->_name = g_strdup(value);                                                                                \
     }
 
 #define PROP_BOOT_GETTER_SETTER(_type, _name)                                                               \
     static void t8030_set_##_name(Object* obj, _type value, Error** errp)                                   \
-    { APPLE_T8030(obj)->boot_info._name = value; }                                                          \
+    { APPLE_T8120(obj)->boot_info._name = value; }                                                          \
                                                                                                             \
-    static _type t8030_get_##_name(Object* obj, Error** errp) { return APPLE_T8030(obj)->boot_info._name; }
+    static _type t8030_get_##_name(Object* obj, Error** errp) { return APPLE_T8120(obj)->boot_info._name; }
 
 #define SROM_BASE (0x100000000)
 #define SROM_SIZE (512 * KiB)
@@ -202,13 +202,13 @@
 #define FUSE_ENABLED  (0xA55AC33C)
 #define FUSE_DISABLED (0xA050C030)
 
-static uint32_t t8030_real_cpu_count(AppleT8030MachineState* t8030)
+static uint32_t t8030_real_cpu_count(AppleT8120MachineState* t8030)
 { return MACHINE(t8030)->smp.cpus - (t8030->boot_info.seprom_filename != NULL); }
 
-static qemu_irq t8030_irq(AppleT8030MachineState* t8030, uint32_t irq)
+static qemu_irq t8030_irq(AppleT8120MachineState* t8030, uint32_t irq)
 { return qdev_get_gpio_in(DEVICE(t8030->aic), irq); }
 
-static void t8030_start_cpus(AppleT8030MachineState* t8030, uint64_t cpu_mask)
+static void t8030_start_cpus(AppleT8120MachineState* t8030, uint64_t cpu_mask)
 {
     uint32_t i;
 
@@ -239,7 +239,7 @@ static const AppleCarveout t8030_carveouts[] = {
 static void t8030_lock_regions(MachineState* machine, hwaddr ro_lower, hwaddr ro_upper, bool lock_ro, hwaddr tz0_base,
                                hwaddr tz0_size)
 {
-    AppleT8030MachineState* t8030 = APPLE_T8030(machine);
+    AppleT8120MachineState* t8030 = APPLE_T8120(machine);
     AppleBootInfo*          info  = &t8030->boot_info;
 
     for (int i = 0; i < AMCC_PLANE_COUNT; ++i) {
@@ -291,7 +291,7 @@ static void t8030_lock_regions(MachineState* machine, hwaddr ro_lower, hwaddr ro
 
 static void t8030_update_device_tree(MachineState* machine, AppleDTNode* root)
 {
-    AppleT8030MachineState* t8030 = APPLE_T8030(machine);
+    AppleT8120MachineState* t8030 = APPLE_T8120(machine);
     AppleDTNode*            node;
     GList*                  iter;
     GList*                  next = NULL;
@@ -569,7 +569,7 @@ static void pmgr_unk_reg_write(void* opaque, hwaddr addr, uint64_t data, unsigne
 
 static uint64_t pmgr_unk_reg_read(void* opaque, hwaddr addr, unsigned size)
 {
-    AppleT8030MachineState* t8030 = APPLE_T8030(qdev_get_machine());
+    AppleT8120MachineState* t8030 = APPLE_T8120(qdev_get_machine());
     AppleSEP*               sep;
     hwaddr                  base = (hwaddr)opaque;
 
@@ -708,7 +708,7 @@ static const MemoryRegionOps pmgr_unk_reg_ops = {
 
 typedef struct T8030PMGRPowerWrite
 {
-    AppleT8030MachineState* t8030;
+    AppleT8120MachineState* t8030;
     hwaddr                  addr;
     uint64_t                data;
 } T8030PMGRPowerWrite;
@@ -739,7 +739,7 @@ static void pmgr_power_write_bh(void* opaque)
 
 static void pmgr_reg_write(void* opaque, hwaddr addr, uint64_t data, unsigned size)
 {
-    AppleT8030MachineState* t8030 = opaque;
+    AppleT8120MachineState* t8030 = opaque;
 
 #if 0
     qemu_log_mask(LOG_UNIMP,
@@ -772,7 +772,7 @@ static void pmgr_reg_write(void* opaque, hwaddr addr, uint64_t data, unsigned si
 
 static uint64_t pmgr_reg_read(void* opaque, hwaddr addr, unsigned size)
 {
-    AppleT8030MachineState* t8030  = opaque;
+    AppleT8120MachineState* t8030  = opaque;
     uint64_t                result = 0;
 
     switch (addr) {
@@ -803,7 +803,7 @@ static const MemoryRegionOps pmgr_reg_ops = {
     .valid.unaligned       = false,
 };
 
-static void amcc_handle_plane_reg_write(AppleT8030MachineState* t8030, hwaddr plane_i, hwaddr plane_off, uint64_t data)
+static void amcc_handle_plane_reg_write(AppleT8120MachineState* t8030, hwaddr plane_i, hwaddr plane_off, uint64_t data)
 {
     uint32_t val;
     if (plane_off == AMCC_PLANE_CACHE_CONTROL(0)) {
@@ -817,7 +817,7 @@ static void amcc_handle_plane_reg_write(AppleT8030MachineState* t8030, hwaddr pl
 
 static void amcc_reg_write(void* opaque, hwaddr addr, uint64_t data, unsigned size)
 {
-    AppleT8030MachineState* t8030 = opaque;
+    AppleT8120MachineState* t8030 = opaque;
 
     if (addr < AMCC_PLANE_COUNT * AMCC_PLANE_STRIDE) {
         hwaddr plane_i   = addr / AMCC_PLANE_STRIDE;
@@ -849,7 +849,7 @@ static void amcc_reg_write(void* opaque, hwaddr addr, uint64_t data, unsigned si
 
 static uint64_t amcc_reg_read(void* opaque, hwaddr addr, unsigned size)
 {
-    AppleT8030MachineState* t8030 = opaque;
+    AppleT8120MachineState* t8030 = opaque;
     uint64_t                result;
 
     result = ldl_le_p(t8030->amcc_reg + addr);
@@ -872,7 +872,7 @@ static const MemoryRegionOps amcc_reg_ops = {
     .valid.unaligned       = false,
 };
 
-static void t8030_pmgr_init_mmio(AppleT8030MachineState* t8030, MemoryRegion* mem, const MemoryRegionOps* ops,
+static void t8030_pmgr_init_mmio(AppleT8120MachineState* t8030, MemoryRegion* mem, const MemoryRegionOps* ops,
                                  void* opaque, const char* name, hwaddr addr, hwaddr size)
 {
     memory_region_init_io(mem, OBJECT(t8030), ops, opaque == NULL ? (void*)addr : opaque, name, size);
@@ -881,7 +881,7 @@ static void t8030_pmgr_init_mmio(AppleT8030MachineState* t8030, MemoryRegion* me
 }
 
 #ifdef ENABLE_BASEBAND
-static void t8030_create_baseband(AppleT8030MachineState* t8030, DeviceState* gpio)
+static void t8030_create_baseband(AppleT8120MachineState* t8030, DeviceState* gpio)
 {
     DeviceState*   baseband;
     ApplePCIEPort* port = APPLE_PCIE_PORT(object_resolve_path_at(OBJECT(t8030), "apcie/bridge3"));
@@ -903,7 +903,7 @@ static void t8030_create_baseband(AppleT8030MachineState* t8030, DeviceState* gp
     #endif
 }
 
-static void t8030_create_baseband_spmi(AppleT8030MachineState* t8030, AppleSPMIState* spmi)
+static void t8030_create_baseband_spmi(AppleT8120MachineState* t8030, AppleSPMIState* spmi)
 {
     DeviceState* baseband;
 
@@ -918,7 +918,7 @@ static void t8030_create_baseband_spmi(AppleT8030MachineState* t8030, AppleSPMIS
 }
 #endif
 
-static AppleSPMIState* t8030_create_spmi(AppleT8030MachineState* t8030, const char* name, hwaddr addr, uint32_t irq)
+static AppleSPMIState* t8030_create_spmi(AppleT8120MachineState* t8030, const char* name, hwaddr addr, uint32_t irq)
 {
     SysBusDevice* sbd;
 
@@ -949,7 +949,7 @@ static void t8030_set_machine_keys(void)
     }
 }
 
-static void t8030_set_os_version(AppleT8030MachineState* t8030, uint32_t build_version)
+static void t8030_set_os_version(AppleT8120MachineState* t8030, uint32_t build_version)
 {
     uint32_t sio_protocol;
 
@@ -972,7 +972,7 @@ static void t8030_set_os_version(AppleT8030MachineState* t8030, uint32_t build_v
 
 static void t8030_reset(MachineState* machine, ResetType type)
 {
-    AppleT8030MachineState* t8030 = APPLE_T8030(machine);
+    AppleT8120MachineState* t8030 = APPLE_T8120(machine);
 
     memset(t8030->pmgr_reg, 0, sizeof(t8030->pmgr_reg));
     memset(t8030->amcc_reg, 0, sizeof(t8030->amcc_reg));
@@ -1064,7 +1064,7 @@ static void pmp_rtk_ep0_handler(void* opaque, uint8_t ep, uint64_t msg)
 
 static void t8030_init(MachineState* machine)
 {
-    AppleT8030MachineState* t8030;
+    AppleT8120MachineState* t8030;
     DeviceState*            dev;
     DeviceState*            gpio;
     DeviceState*            aop_gpio;
@@ -1086,7 +1086,7 @@ static void t8030_init(MachineState* machine)
     USBDevice*              dfu;
     AppleSEP*               sep;
 
-    t8030 = APPLE_T8030(machine);
+    t8030 = APPLE_T8120(machine);
 
     if (t8030->boot_info.seprom_filename == NULL) {
         if (machine->smp.cpus > A13_MAX_CPU) {
@@ -1685,12 +1685,12 @@ static void t8030_set_boot_mode(Object* obj, const char* value, Error** errp)
         return;
     }
 
-    APPLE_T8030(obj)->boot_info.boot_mode = boot_mode;
+    APPLE_T8120(obj)->boot_info.boot_mode = boot_mode;
 }
 
 static char* t8030_get_boot_mode(Object* obj, Error** errp)
 {
-    switch (APPLE_T8030(obj)->boot_info.boot_mode) {
+    switch (APPLE_T8120(obj)->boot_info.boot_mode) {
         case kAppleBootModeExitRecovery: return g_strdup("exit_recovery");
         case kAppleBootModeDFU         : return g_strdup("dfu");
         default                        : return g_strdup("auto");
@@ -1702,10 +1702,10 @@ PROP_BOOT_GETTER_SETTER(bool, kaslr_off);
 PROP_BOOT_GETTER_SETTER(int, kernel_patchset);
 
 static char* t8030_get_kernel_patches(Object* obj, Error** errp)
-{ return ck_kernel_patches_format(APPLE_T8030(obj)->boot_info.kernel_patches); }
+{ return ck_kernel_patches_format(APPLE_T8120(obj)->boot_info.kernel_patches); }
 
 static void t8030_set_kernel_patches(Object* obj, const char* value, Error** errp)
-{ ck_kernel_patches_parse(value, &APPLE_T8030(obj)->boot_info.kernel_patches, errp); }
+{ ck_kernel_patches_parse(value, &APPLE_T8120(obj)->boot_info.kernel_patches, errp); }
 
 PROP_GETTER_SETTER(bool, force_dfu);
 PROP_BOOT_STR_GETTER_SETTER(seprom_filename);
@@ -1728,7 +1728,7 @@ static void t8030_class_init(ObjectClass* klass, const void* data)
     MachineClass*   mc = MACHINE_CLASS(klass);
     ObjectProperty* oprop;
 
-    mc->desc              = "Apple T8030 SoC (iPhone 11)";
+    mc->desc              = "Apple T8120 SoC (iPhone 15; experimental, CPU model incomplete)";
     mc->init              = t8030_init;
     mc->reset             = t8030_reset;
     mc->max_cpus          = A13_MAX_CPU + 1;
@@ -1736,7 +1736,7 @@ static void t8030_class_init(ObjectClass* klass, const void* data)
     mc->minimum_page_bits = 14;
     mc->default_ram_size  = 4 * GiB;
     mc->fixup_ram_size    = t8030_fixup_ram_size;
-    mc->default_ram_id    = "t8030.ram";
+    mc->default_ram_id    = "t8120.ram";
 
     object_class_property_add_str(klass, "sep-rom", t8030_get_seprom_filename, t8030_set_seprom_filename);
     object_class_property_set_description(klass, "sep-rom", "SEP ROM");
@@ -1793,19 +1793,19 @@ static void t8030_class_init(ObjectClass* klass, const void* data)
     object_class_property_set_description(klass, "regulatory-model", "Regulatory Model Number");
     oprop = object_class_property_add(klass, "disp-width", "uint32", t8030_get_disp_width, t8030_set_disp_width, NULL,
                                       NULL);
-    object_property_set_default_uint(oprop, 828);
+    object_property_set_default_uint(oprop, 1179);
     object_class_property_set_description(klass, "disp-width", "Display Width");
     oprop = object_class_property_add(klass, "disp-height", "uint32", t8030_get_disp_height, t8030_set_disp_height,
                                       NULL, NULL);
-    object_property_set_default_uint(oprop, 1792);
+    object_property_set_default_uint(oprop, 2556);
     object_class_property_set_description(klass, "disp-height", "Display Height");
 }
 
 static const TypeInfo t8030_info = {
-    .name   = TYPE_APPLE_T8030,
+    .name   = TYPE_APPLE_T8120,
     .parent = TYPE_MACHINE,
-    OBJECT_TYPE_INSTANCE(AppleT8030MachineState),
-    .class_size = sizeof(AppleT8030MachineClass),
+    OBJECT_TYPE_INSTANCE(AppleT8120MachineState),
+    .class_size = sizeof(AppleT8120MachineClass),
     .class_init = t8030_class_init,
 };
 
