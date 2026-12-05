@@ -1662,8 +1662,12 @@ static void t8030_init(MachineState* machine)
 static ram_addr_t t8030_fixup_ram_size(ram_addr_t size)
 {
     ram_addr_t ret = ROUND_UP_16K(size);
-    if (ret > 4 * GiB) {
-        error_setg(&error_fatal, "Specified RAM size exceeds supported SoC maximum (4 GiB)");
+    /*
+     * iPhone15,4 uses 6 GiB of physical memory. Keep the machine limit
+     * aligned with the target device instead of the inherited T8030 limit.
+     */
+    if (ret > 6 * GiB) {
+        error_setg(&error_fatal, "Specified RAM size exceeds supported T8120 maximum (6 GiB)");
         assert_not_reached();
     }
     return ret;
@@ -1735,7 +1739,7 @@ static void t8030_class_init(ObjectClass* klass, const void* data)
     mc->default_cpus       = A13_MAX_CPU;
     mc->default_cpu_type  = TYPE_APPLE_A16;
     mc->minimum_page_bits = 14;
-    mc->default_ram_size  = 4 * GiB;
+    mc->default_ram_size  = 6 * GiB;
     mc->fixup_ram_size    = t8030_fixup_ram_size;
     mc->default_ram_id    = "t8120.ram";
 
