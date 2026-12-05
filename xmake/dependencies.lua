@@ -381,7 +381,15 @@ option("lzfse")
 	add_links("lzfse")
 	add_cincludes("lzfse.h")
 	add_csnippets("lzfse", "int main(void) { lzfse_decode_scratch_size(); return 0; }")
-	local prefixes = is_plat("macosx") and {is_arch("arm64") and "/opt/homebrew" or "/usr/local", "/opt/local"} or {"/usr/local"}
+	local prefixes
+	if is_plat("macosx") then
+		prefixes = {is_arch("arm64") and "/opt/homebrew" or "/usr/local", "/opt/local"}
+	elseif is_plat("mingw") then
+		-- MSYS2 installs native MinGW libraries under MINGW_PREFIX (normally /mingw64).
+		prefixes = {os.getenv("MINGW_PREFIX") or "/mingw64", "/usr/local"}
+	else
+		prefixes = {"/usr/local"}
+	end
 	for _, prefix in ipairs(prefixes) do
 		if os.isfile(path.join(prefix, "include", "lzfse.h")) then
 			add_includedirs(prefix .. "/include")
