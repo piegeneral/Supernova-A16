@@ -11,6 +11,7 @@ on:
       - ".github/scripts/investigate_d37ap_memory.py"
       - ".github/scripts/extract_d37ap_kernel_ram_clues.py"
       - ".github/scripts/audit_d37ap_iboot_compat.py"
+      - ".github/scripts/audit_d37ap_secure_firmware.py"
       - ".github/workflows/d37ap-firmware.yml"
 
 permissions:
@@ -91,6 +92,11 @@ jobs:
           if [ "$symbols_status" -ne 0 ]; then
             printf 'Kernelcache version and Mach-O inspection completed, but filtered symbol inspection failed (exit %s).\\n' "$symbols_status" >> artifacts/d37ap-kernel-analysis.txt
           fi
+
+      - name: Audit kernel SPTM and TXM prerequisites
+        run: |
+          python -m py_compile .github/scripts/audit_d37ap_secure_firmware.py
+          python .github/scripts/audit_d37ap_secure_firmware.py
 
       - name: Investigate D37AP physical RAM evidence
         run: |
