@@ -286,12 +286,9 @@ namespace
             this->nullify(asyncDispatchRenderer);
 
             // Unlike `MetalContext`, `SWContext` doesn't track IOSurface surfaces, which `push_surface` asserts on.
-            try {
-                this->track_iosurface_surfaces(cache_file);
-            }
-            catch (const std::exception& e) {
-                std::cerr << "Warning: Failed to fix `SWContext` IOSurface surface tracking: " << e.what() << ".\n";
-            }
+            // If the modern implementation is present but its layout is unknown, fail the required QuartzCore
+            // patch instead of silently leaving a known software-rendering crash path in place.
+            this->track_iosurface_surfaces(cache_file);
         }
     };
 
@@ -710,12 +707,14 @@ namespace
             // If either cannot be patched, do not flush a partial patch set to the guest disk.
             apply_patch("CoreImage", [&] { CoreImagePatches(analyser, assembler).apply(); }, true);
             apply_patch("QuartzCore", [&] { QuartzCorePatches(analyser, assembler).apply(); }, true);
+            // These are part of the SpringBoard / wallpaper rendering path. Treat them as required:
+            // silently skipping one can leave a partially patched system that still crashes at runtime.
             apply_patch("SpringBoardFoundation",
-                        [&] { SpringBoardFoundationPatches(analyser, assembler).apply(); });
+                        [&] { SpringBoardFoundationPatches(analyser, assembler).apply(); }, true);
             apply_patch("CMCapture", [&] { CMCapturePatches(analyser, assembler).apply(); });
-            apply_patch("NeutrinoCore", [&] { NeutrinoCorePatches(analyser, assembler).apply(); });
-            apply_patch("ClockKitUI", [&] { ClockKitUIPatches(analyser, assembler).apply(); });
-            apply_patch("PosterBoard", [&] { PosterBoardPatches(analyser, assembler).apply(); });
+            apply_patch("NeutrinoCore", [&] { NeutrinoCorePatches(analyser, assembler).apply(); }, true);
+            apply_patch("ClockKitUI", [&] { ClockKitUIPatches(analyser, assembler).apply(); }, true);
+            apply_patch("PosterBoard", [&] { PosterBoardPatches(analyser, assembler).apply(); }, true);
         }
         if (unredact_logs) { LibSystemTracePatches(analyser, assembler).apply(); }
         try {
