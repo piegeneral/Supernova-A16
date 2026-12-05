@@ -53,12 +53,16 @@ jobs:
       - name: Fetch and inspect D37AP components using HTTP ranges
         run: python .github/scripts/fetch_d37ap_firmware.py
 
+      - name: Audit DeviceTree against T8120 machine configuration
+        run: python .github/scripts/audit_d37ap_devtree.py artifacts/d37ap-devicetree.json
+
       - name: Upload parsed hardware data and verification report
         uses: actions/upload-artifact@v4
         with:
           name: supernova-a16-d37ap-hardware-data
           path: |
             artifacts/d37ap-devicetree.json
+            artifacts/d37ap-hardware-audit.json
             artifacts/d37ap-devicetree.im4p
             artifacts/d37ap-kernelcache.release.iphone15b
             artifacts/d37ap-firmware-report.json
