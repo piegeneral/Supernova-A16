@@ -1100,7 +1100,7 @@ static void t8030_init(MachineState* machine)
     }
 
     t8030->chip_revision = 0x20;
-    t8030->board_id      = 0x4;
+    t8030->board_id      = 0x8;    // iPhone15,4 (D37AP)
 
     memory_region_add_subregion(get_system_memory(), DRAM_BASE, machine->ram);
 
@@ -1334,7 +1334,7 @@ static void t8030_init(MachineState* machine)
     sysbus_connect_irq(SYS_BUS_DEVICE(dev), 4, t8030_irq(t8030, DWC2_IRQ));
 
     dfu = USB_DEVICE(qdev_new(TYPE_APPLE_DFU));
-    qdev_prop_set_uint32(DEVICE(dfu), "cpid", 0x8030);
+    qdev_prop_set_uint32(DEVICE(dfu), "cpid", 0x8120);    // T8120 / A16
     qdev_prop_set_uint32(DEVICE(dfu), "cprv", t8030->chip_revision);
     qdev_prop_set_uint32(DEVICE(dfu), "bdid", t8030->board_id);
     qdev_prop_set_uint64(DEVICE(dfu), "ecid", t8030->ecid);
