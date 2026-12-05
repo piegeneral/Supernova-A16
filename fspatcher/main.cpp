@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <exception>
+#include <stdexcept>
 #include <iostream>
 #include <optional>
 #include <CLI/CLI.hpp>
@@ -36,14 +37,17 @@ namespace
      * patches; report the failure and continue with the remaining images.
      */
     template <typename Function>
-    static void apply_patch(const char* name, Function&& function)
+    static void apply_patch(const char* name, Function&& function, bool required = false)
     {
         try {
             function();
             std::cout << "Applied " << name << " patches.\n";
         }
         catch (const std::exception& e) {
-            std::cerr << "Warning: Failed to apply " << name << " patches: " << e.what() << ".\n";
+            if (required) {
+                throw std::runtime_error(std::string("Required ") + name + " patches failed: " + e.what());
+            }
+            std::cerr << "Warning: Failed to apply optional " << name << " patches: " << e.what() << ".\n";
         }
     }
 
@@ -702,8 +706,10 @@ namespace
 
         std::cout << "Building patches...\n";
         if (!no_sw) {
-            apply_patch("CoreImage", [&] { CoreImagePatches(analyser, assembler).apply(); });
-            apply_patch("QuartzCore", [&] { QuartzCorePatches(analyser, assembler).apply(); });
+            // These frameworks provide the core software-rendering fallback.
+            // If either cannot be patched, do not flush a partial patch set to the guest disk.
+            apply_patch("CoreImage", [&] { CoreImagePatches(analyser, assembler).apply(); }, true);
+            apply_patch("QuartzCore", [&] { QuartzCorePatches(analyser, assembler).apply(); }, true);
             apply_patch("SpringBoardFoundation",
                         [&] { SpringBoardFoundationPatches(analyser, assembler).apply(); });
             apply_patch("CMCapture", [&] { CMCapturePatches(analyser, assembler).apply(); });
