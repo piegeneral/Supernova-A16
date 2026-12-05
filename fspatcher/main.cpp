@@ -22,6 +22,7 @@
 #include "patcher.hpp"
 #include <algorithm>
 #include <filesystem>
+#include <exception>
 #include <iostream>
 #include <optional>
 #include <CLI/CLI.hpp>
