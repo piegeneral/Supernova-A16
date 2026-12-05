@@ -1,0 +1,64 @@
+name: Linux build
+
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Linux x86_64 host
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            pkg-config \
+            git \
+            python3 \
+            ninja-build \
+            libglib2.0-dev \
+            libpixman-1-dev \
+            libgnutls28-dev \
+            libslirp-dev \
+            libfdt-dev \
+            libzstd-dev \
+            liblz4-dev \
+            liblzo2-dev \
+            libbz2-dev \
+            libcurl4-openssl-dev \
+            libgmp-dev \
+            nettle-dev \
+            libtasn1-6-dev \
+            libusb-1.0-0-dev \
+            libaio-dev \
+            liburing-dev \
+            libcap-ng-dev \
+            libattr1-dev \
+            libncurses-dev \
+            libgtk-3-dev \
+            libsdl2-dev
+
+      - name: Install XMake
+        uses: xmake-io/github-action-setup-xmake@v1
+        with:
+          xmake-version: '3.0.0'
+
+      - name: Configure Linux host build
+        run: xmake f -p linux -a x86_64 -y
+
+      - name: Compile emulator
+        run: xmake -y
+
+      - name: Show generated emulator
+        run: find build -type f -name 'inferno-aarch64' -o -name 'inferno-aarch64.exe'
