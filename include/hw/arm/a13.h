@@ -30,6 +30,7 @@
 #define A13_MAX_CLUSTER 2
 
 #define TYPE_APPLE_A13 "apple-a13-cpu"
+#define TYPE_APPLE_A16 "apple-a16-cpu"
 OBJECT_DECLARE_TYPE(AppleA13State, AppleA13Class, APPLE_A13)
 
 #define TYPE_APPLE_A13_CLUSTER "apple-a13-cluster"
@@ -134,6 +135,8 @@ typedef struct AppleA13Cluster
 } AppleA13Cluster;
 
 AppleA13State* apple_a13_create(const char* name, uint32_t cpu_id, uint32_t phys_id, uint32_t cluster_id,
+                                uint16_t cluster_type);
+AppleA13State* apple_a16_create(const char* name, uint32_t cpu_id, uint32_t phys_id, uint32_t cluster_id,
                                 uint16_t cluster_type);
 bool           apple_a13_is_asleep(const AppleA13State* acpu);
 bool           apple_a13_is_off(const AppleA13State* acpu);
