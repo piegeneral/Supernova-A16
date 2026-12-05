@@ -36,8 +36,11 @@ The DeviceTree reports:
 
 The parsed DeviceTree has AIC-parented interrupt IDs through 892. The emulator's
 AIC model allocates 32 inputs per EIR bank, so 28 banks (896 inputs) are required.
-The machine now configures `num-eir = 0x1c`; the previous `0x12` allocation
-provided only 576 inputs and could not represent the D37AP interrupt range.
+The machine configures `num-eir = 0x1c`; the previous `0x12` allocation
+provided only 576 inputs and could not represent the D37AP interrupt range. The
+AIC model's register decoder was also expanded to cover the full 10-bit external
+interrupt ID field (0–1023). Runtime allocation remains controlled by
+`num-eir`, so T8030 configurations can continue to allocate fewer banks.
 
 The per-CPU MMIO windows in the emulator are not the same field as the single
 DeviceTree `reg` tuple; their relationship still needs verification against the
@@ -87,7 +90,7 @@ the kernel has booted.
 
 ## Next engineering checkpoints
 
-1. Confirm Linux and Windows builds for the UART correction.
+1. Confirm Linux and Windows builds for the AIC/UART corrections and headless T8120 smoke test.
 2. Confirm the firmware workflow uploads both verified binary members.
 3. Inspect the AIC MMIO model and reconcile its register windows with D37AP data.
 4. Extract DRAM cells without lossy JSON conversion.
