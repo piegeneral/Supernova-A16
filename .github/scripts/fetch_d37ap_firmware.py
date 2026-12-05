@@ -320,7 +320,7 @@ def main() -> None:
             "policy": "Never substitute a guessed DRAM base or size for an invalid DeviceTree reg property.",
         }
         (artifacts / "d37ap-memory-map.json").write_text(
-            json.dumps(memory_audit, indent=2, sort_keys=True) + "\\n",
+            json.dumps(memory_audit, indent=2, sort_keys=True) + "\n",
             encoding="utf-8",
         )
         # Preserve the exact manifest-verified IPSW members for subsequent
