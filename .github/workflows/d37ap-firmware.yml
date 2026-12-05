@@ -7,6 +7,7 @@ on:
       - master
     paths:
       - ".github/scripts/fetch_d37ap_firmware.py"
+      - ".github/scripts/audit_d37ap_devtree.py"
       - ".github/workflows/d37ap-firmware.yml"
 
 permissions:
