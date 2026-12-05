@@ -51,9 +51,9 @@ jobs:
         run: |
           git clone --depth 1 https://github.com/lzfse/lzfse.git /tmp/lzfse
           make -C /tmp/lzfse -j2
-          make -C /tmp/lzfse install INSTALL_PREFIX=/usr/local
-          test -f /usr/local/include/lzfse.h
-          test -f /usr/local/lib/liblzfse.a
+          make -C /tmp/lzfse install INSTALL_PREFIX=/mingw64
+          test -f /mingw64/include/lzfse.h
+          test -f /mingw64/lib/liblzfse.a
 
       - name: Install XMake
         uses: xmake-io/github-action-setup-xmake@v1
