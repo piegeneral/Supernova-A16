@@ -538,8 +538,9 @@ static void apple_a13_realize(DeviceState* dev, Error** errp)
 
 static void apple_a13_instance_init(Object* obj) { object_property_set_uint(obj, "cntfrq", 24000000, &error_fatal); }
 
-AppleA13State* apple_a13_create(const char* name, uint32_t cpu_id, uint32_t phys_id, uint32_t cluster_id,
-                                uint16_t cluster_type)
+static AppleA13State* apple_apple_cpu_create(const char* type, bool is_a16, const char* name,
+                                                    uint32_t cpu_id, uint32_t phys_id, uint32_t cluster_id,
+                                                    uint16_t cluster_type)
 {
     DeviceState*   dev;
     AppleA13State* acpu;
@@ -547,7 +548,7 @@ AppleA13State* apple_a13_create(const char* name, uint32_t cpu_id, uint32_t phys
     Object*        obj;
     uint64_t       mpidr;
 
-    obj  = object_new(TYPE_APPLE_A13);
+    obj  = object_new(type);
     dev  = DEVICE(obj);
     acpu = APPLE_A13(dev);
     cpu  = &acpu->parent_obj;
@@ -566,16 +567,22 @@ AppleA13State* apple_a13_create(const char* name, uint32_t cpu_id, uint32_t phys
     cpu->midr = REG_FIELD_DP64(cpu->midr, MIDR_EL1, REVISION, 0x1);
 
     switch (cluster_type) {
-        case 'P':    // Lightning
-            mpidr     |= (1 << ARM_AFF2_SHIFT);
-            cpu->midr  = REG_FIELD_DP64(cpu->midr, MIDR_EL1, PARTNUM, 0x12);
+        case 'P':
+            mpidr |= (1 << ARM_AFF2_SHIFT);
+            if (!is_a16) {
+                cpu->midr = REG_FIELD_DP64(cpu->midr, MIDR_EL1, PARTNUM, 0x12);
+            }
             break;
-        case 'E':    // Thunder
-            cpu->midr = REG_FIELD_DP64(cpu->midr, MIDR_EL1, PARTNUM, 0x13);
+        case 'E':
+            if (!is_a16) {
+                cpu->midr = REG_FIELD_DP64(cpu->midr, MIDR_EL1, PARTNUM, 0x13);
+            }
             break;
-        case 'S':    // SEP
-            mpidr     |= (0xb << ARM_AFF1_SHIFT);
-            cpu->midr  = REG_FIELD_DP64(cpu->midr, MIDR_EL1, PARTNUM, 0x15);
+        case 'S':
+            mpidr |= (0xb << ARM_AFF1_SHIFT);
+            if (!is_a16) {
+                cpu->midr = REG_FIELD_DP64(cpu->midr, MIDR_EL1, PARTNUM, 0x15);
+            }
             break;
         default: break;
     }
@@ -597,6 +604,18 @@ AppleA13State* apple_a13_create(const char* name, uint32_t cpu_id, uint32_t phys
     return acpu;
 }
 
+AppleA13State* apple_a13_create(const char* name, uint32_t cpu_id, uint32_t phys_id, uint32_t cluster_id,
+                                uint16_t cluster_type)
+{
+    return apple_apple_cpu_create(TYPE_APPLE_A13, false, name, cpu_id, phys_id, cluster_id, cluster_type);
+}
+
+AppleA13State* apple_a16_create(const char* name, uint32_t cpu_id, uint32_t phys_id, uint32_t cluster_id,
+                                uint16_t cluster_type)
+{
+    return apple_apple_cpu_create(TYPE_APPLE_A16, true, name, cpu_id, phys_id, cluster_id, cluster_type);
+}
+
 static const Property apple_a13_cluster_properties[] = {
     DEFINE_PROP_UINT32("cluster-type", AppleA13Cluster, cluster_type, 0),
 };
@@ -609,6 +628,12 @@ static void apple_a13_class_init(ObjectClass* klass, const void* data)
     device_class_set_parent_realize(dc, apple_a13_realize, &tc->parent_realize);
     dc->desc = "Apple A13 CPU";
     set_bit(DEVICE_CATEGORY_CPU, dc->categories);
+}
+
+static void apple_a16_class_init(ObjectClass* klass, const void* data)
+{
+    DEVICE_CLASS(klass)->desc =
+        "Apple A16 experimental CPU profile (Apple GXF backend; A13 register compatibility)";
 }
 
 static void apple_a13_cluster_reset_enter(Object* obj, ResetType type)
@@ -644,6 +669,11 @@ static const TypeInfo apple_a13_types[] = {
         .instance_init = apple_a13_instance_init,
         .class_size    = sizeof(AppleA13Class),
         .class_init    = apple_a13_class_init,
+    },
+    {
+        .name   = TYPE_APPLE_A16,
+        .parent = TYPE_APPLE_A13,
+        .class_init = apple_a16_class_init,
     },
     {
         .name   = TYPE_APPLE_A13_CLUSTER,
