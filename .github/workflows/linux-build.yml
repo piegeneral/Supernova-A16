@@ -68,5 +68,10 @@ jobs:
       - name: Compile emulator
         run: xmake -y
 
-      - name: Show generated emulator
-        run: find build -type f -name 'inferno-aarch64' -o -name 'inferno-aarch64.exe'
+      - name: Verify T8120 and A16 models are registered
+        run: |
+          BIN="$(find build -type f -name 'inferno-aarch64' -print -quit)"
+          test -n "$BIN"
+          "$BIN" -machine help | grep -q 't8120'
+          "$BIN" -cpu help | grep -q 'apple-a16-cpu'
+          echo "T8120 machine and Apple A16 CPU model are registered in $BIN"
