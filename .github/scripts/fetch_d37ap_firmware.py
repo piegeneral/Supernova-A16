@@ -71,9 +71,17 @@ def hash_and_verify(data: bytes, component: dict[str, Any], label: str) -> dict[
     expected_sha256 = digest_hex(component.get("Digest2"))
 
     if expected_sha1 and sha1 != expected_sha1:
-        raise RuntimeError(f"{label} SHA-1 does not match BuildManifest.plist")
+        raise RuntimeError(
+            f"{label} SHA-1 mismatch: calculated={sha1}, manifest={expected_sha1}, "
+            f"bytes={len(data)}, Digest_type={type(component.get('Digest')).__name__}, "
+            f"component_info={json.dumps(component.get('Info', {}), sort_keys=True, default=str)}"
+        )
     if expected_sha256 and sha256 != expected_sha256:
-        raise RuntimeError(f"{label} SHA-256 does not match BuildManifest.plist")
+        raise RuntimeError(
+            f"{label} SHA-256 mismatch: calculated={sha256}, manifest={expected_sha256}, "
+            f"bytes={len(data)}, Digest2_type={type(component.get('Digest2')).__name__}, "
+            f"component_info={json.dumps(component.get('Info', {}), sort_keys=True, default=str)}"
+        )
 
     return {
         "size": len(data),
