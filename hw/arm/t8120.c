@@ -302,7 +302,8 @@ static void t8030_update_device_tree(MachineState* machine, AppleDTNode* root)
     // iOS 16+ kernel panics because of the AP ticket,
     // as it names it "n104dev" and then tries to read
     // "n104ap" after restore.
-    apple_dt_set_prop(root, "compatible", 28, "D37DEV\0iPhone15,4\0AppleARM");
+    static const char compatible[] = "D37DEV\0iPhone15,4\0AppleARM";
+    apple_dt_set_prop(root, "compatible", sizeof(compatible), compatible);
 
     node = apple_dt_get_node(root, "arm-io");
     assert_nonnull(node);
