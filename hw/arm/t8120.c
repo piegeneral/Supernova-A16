@@ -1184,7 +1184,11 @@ static void t8030_init(MachineState* machine)
     t8030->aic = SYS_BUS_DEVICE(qdev_new(TYPE_APPLE_AIC));
     object_property_add_child(OBJECT(t8030), "aic", OBJECT(t8030->aic));
     qdev_prop_set_uint32(DEVICE(t8030->aic), "num-cpu", t8030_real_cpu_count(t8030));
-    qdev_prop_set_uint32(DEVICE(t8030->aic), "num-eir", 0x12);
+    /*
+     * D37AP build 24B156 uses AIC interrupt IDs through 892. The AIC model
+     * allocates 32 inputs per EIR bank, so 28 banks (896 inputs) are required.
+     */
+    qdev_prop_set_uint32(DEVICE(t8030->aic), "num-eir", 0x1C);
     sysbus_realize_and_unref(t8030->aic, &error_fatal);
 
     for (i = 0; i < t8030_real_cpu_count(t8030); ++i) {
