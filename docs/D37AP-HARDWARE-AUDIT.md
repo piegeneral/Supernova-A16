@@ -34,8 +34,12 @@ The DeviceTree reports:
 - `#main-cpus`: 6
 - phandle: 32
 
-The machine creates an Apple AIC and connects six CPU interrupt inputs. The
-per-CPU MMIO windows in the emulator are not the same field as the single
+The parsed DeviceTree has AIC-parented interrupt IDs through 892. The emulator's
+AIC model allocates 32 inputs per EIR bank, so 28 banks (896 inputs) are required.
+The machine now configures `num-eir = 0x1c`; the previous `0x12` allocation
+provided only 576 inputs and could not represent the D37AP interrupt range.
+
+The per-CPU MMIO windows in the emulator are not the same field as the single
 DeviceTree `reg` tuple; their relationship still needs verification against the
 AIC implementation and firmware before changing those mappings.
 
