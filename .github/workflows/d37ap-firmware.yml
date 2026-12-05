@@ -59,6 +59,8 @@ jobs:
           name: supernova-a16-d37ap-hardware-data
           path: |
             artifacts/d37ap-devicetree.json
+            artifacts/d37ap-devicetree.im4p
+            artifacts/d37ap-kernelcache.release.iphone15b
             artifacts/d37ap-firmware-report.json
           if-no-files-found: error
           retention-days: 14
