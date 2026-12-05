@@ -47,7 +47,7 @@
  */
 
 // FIXME: this is hardcoded for T8030
-#define AIC_INT_COUNT (576)
+#define AIC_INT_COUNT (1024) /* Maximum addressable external IRQ IDs (10-bit vector field). */
 #define AIC_CPU_COUNT (6)
 #define AIC_VERSION   (2)
 
@@ -440,32 +440,32 @@ static void apple_aic_write(void* opaque, hwaddr addr, uint64_t data, unsigned s
             if (val & AIC_IPI_SELF) { qatomic_and(&o->deferred_ipi, ~AIC_IPI_SELF); }
             break;
         }
-        case REG_AIC_EIR_DEST(0)... REG_AIC_EIR_DEST(AIC_INT_COUNT): {
+        case REG_AIC_EIR_DEST(0)... REG_AIC_EIR_DEST(AIC_INT_COUNT - 1): {
             uint32_t vector = (addr - REG_AIC_EIR_DEST(0)) / 4;
             if (unlikely(vector >= s->num_irq)) { break; }
             qatomic_set(&s->eir_dest[vector], val);
             break;
         }
-        case REG_AIC_EIR_SW_SET(0)... REG_AIC_EIR_SW_SET(kAIC_NUM_EIRS): {
+        case REG_AIC_EIR_SW_SET(0)... REG_AIC_EIR_SW_SET(kAIC_NUM_EIRS - 1): {
             uint32_t eir = (addr - REG_AIC_EIR_SW_SET(0)) / 4;
             if (unlikely(eir >= s->num_eir)) { break; }
             qatomic_or(&s->eir_state[eir], val);
             apple_aic_deliver(s);
             break;
         }
-        case REG_AIC_EIR_SW_CLR(0)... REG_AIC_EIR_SW_CLR(kAIC_NUM_EIRS): {
+        case REG_AIC_EIR_SW_CLR(0)... REG_AIC_EIR_SW_CLR(kAIC_NUM_EIRS - 1): {
             uint32_t eir = (addr - REG_AIC_EIR_SW_CLR(0)) / 4;
             if (unlikely(eir >= s->num_eir)) { break; }
             qatomic_and(&s->eir_state[eir], ~val);
             break;
         }
-        case REG_AIC_EIR_MASK_SET(0)... REG_AIC_EIR_MASK_SET(kAIC_NUM_EIRS): {
+        case REG_AIC_EIR_MASK_SET(0)... REG_AIC_EIR_MASK_SET(kAIC_NUM_EIRS - 1): {
             uint32_t eir = (addr - REG_AIC_EIR_MASK_SET(0)) / 4;
             if (unlikely(eir >= s->num_eir)) { break; }
             qatomic_or(&s->eir_mask[eir], val);
             break;
         }
-        case REG_AIC_EIR_MASK_CLR(0)... REG_AIC_EIR_MASK_CLR(kAIC_NUM_EIRS): {
+        case REG_AIC_EIR_MASK_CLR(0)... REG_AIC_EIR_MASK_CLR(kAIC_NUM_EIRS - 1): {
             uint32_t eir = (addr - REG_AIC_EIR_MASK_CLR(0)) / 4;
 
             if (unlikely(eir >= s->num_eir)) { break; }
@@ -555,28 +555,28 @@ static uint64_t apple_aic_read(void* opaque, hwaddr addr, unsigned size)
         }
         case REG_AIC_IPI_MASK_SET                                  :
         case REG_AIC_IPI_MASK_CLR                                  : return qatomic_read(&o->ipi_mask);
-        case REG_AIC_EIR_DEST(0)... REG_AIC_EIR_DEST(AIC_INT_COUNT): {
+        case REG_AIC_EIR_DEST(0)... REG_AIC_EIR_DEST(AIC_INT_COUNT - 1): {
             uint32_t vector = (addr - REG_AIC_EIR_DEST(0)) / 4;
 
             if (unlikely(vector >= s->num_irq)) { break; }
 
             return qatomic_read(&s->eir_dest[vector]);
         }
-        case REG_AIC_EIR_MASK_SET(0)... REG_AIC_EIR_MASK_SET(kAIC_NUM_EIRS): {
+        case REG_AIC_EIR_MASK_SET(0)... REG_AIC_EIR_MASK_SET(kAIC_NUM_EIRS - 1): {
             uint32_t eir = (addr - REG_AIC_EIR_MASK_SET(0)) / 4;
 
             if (unlikely(eir >= s->num_eir)) { break; }
 
             return qatomic_read(&s->eir_mask[eir]);
         }
-        case REG_AIC_EIR_MASK_CLR(0)... REG_AIC_EIR_MASK_CLR(kAIC_NUM_EIRS): {
+        case REG_AIC_EIR_MASK_CLR(0)... REG_AIC_EIR_MASK_CLR(kAIC_NUM_EIRS - 1): {
             uint32_t eir = (addr - REG_AIC_EIR_MASK_CLR(0)) / 4;
 
             if (unlikely(eir >= s->num_eir)) { break; }
 
             return qatomic_read(&s->eir_mask[eir]);
         }
-        case REG_AIC_EIR_INT_RO(0)... REG_AIC_EIR_INT_RO(kAIC_NUM_EIRS): {
+        case REG_AIC_EIR_INT_RO(0)... REG_AIC_EIR_INT_RO(kAIC_NUM_EIRS - 1): {
             uint32_t eir = (addr - REG_AIC_EIR_INT_RO(0)) / 4;
 
             if (unlikely(eir >= s->num_eir)) { break; }
