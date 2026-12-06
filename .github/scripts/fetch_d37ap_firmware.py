@@ -239,6 +239,29 @@ def main() -> None:
                     "digest2": digest_hex(component_data.get("Digest2")),
                 })
         secure_component_inventory.sort(key=lambda item: item["component_name"])
+
+        # Extract the actual iBoot/SPTM/TXM IMG4 members from this same,
+        # selected BuildIdentity. Keep their original bytes and verify every
+        # available BuildManifest digest before reporting them as usable inputs.
+        secure_component_payloads: list[dict[str, Any]] = []
+        seen_secure_paths: set[str] = set()
+        for component_name, component_data in identity.get("Manifest", {}).items():
+            searchable = component_name.lower()
+            if not any(token in searchable for token in ("sptm", "txm", "trustedexecution", "securepagetable", "iboot")):
+                continue
+            component_path_value = component_data.get("Info", {}).get("Path")
+            if not component_path_value or component_path_value not in names or component_path_value in seen_secure_paths:
+                continue
+            payload = archive.read(component_path_value)
+            payload_hashes = hash_and_verify(payload, component_data, component_name)
+            secure_component_payloads.append({
+                "component_name": component_name,
+                "ipsw_path": component_path_value,
+                "payload": payload,
+                "hashes": payload_hashes,
+            })
+            seen_secure_paths.add(component_path_value)
+            print(f"Verified secure boot component: {component_name} ({len(payload)} bytes)")
         print(
             f"Selected BuildIdentity index {identity_index}; "
             f"{len(equivalent_candidates)} equivalent D37AP identities share "
@@ -344,6 +367,17 @@ def main() -> None:
         # hardware and kernel analysis. These are not modified or re-encoded.
         (artifacts / "d37ap-devicetree.im4p").write_bytes(device_tree)
         (artifacts / "d37ap-kernelcache.release.iphone15b").write_bytes(kernelcache)
+        secure_component_reports = []
+        for item in secure_component_payloads:
+            safe_name = "".join(ch if ch.isalnum() or ch in "._-" else "_" for ch in item["component_name"])
+            output_name = f"d37ap-{safe_name}.im4p"
+            (artifacts / output_name).write_bytes(item["payload"])
+            secure_component_reports.append({
+                "component_name": item["component_name"],
+                "ipsw_path": item["ipsw_path"],
+                "artifact": output_name,
+                **item["hashes"],
+            })
         (artifacts / "d37ap-devicetree.json").write_text(
             json.dumps(tree_json, indent=2, sort_keys=True) + "\n",
             encoding="utf-8",
@@ -363,6 +397,7 @@ def main() -> None:
             **kc_hashes,
         },
         "secure_boot_component_inventory": secure_component_inventory,
+        "secure_boot_component_artifacts": secure_component_reports,
         "selected_build_identity": {
             "index": identity_index,
             "product_type": identity.get("Info", {}).get("ProductType"),
