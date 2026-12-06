@@ -22,8 +22,8 @@ TARGET_VERSION = "27.2.1"
 TARGET_BUILD = "24B156"
 FIRMWARE_API = f"https://api.ipsw.me/v4/device/{PRODUCT_TYPE}?type=ipsw"
 CACHE_PATTERN = (
-    r"^/System/Library/Caches/com\\.apple\\.dyld/"
-    r"dyld_shared_cache_arm64e(\\.[0-9]+|\\.symbols)?$"
+    r"^/System/Library/Caches/com\.apple\.dyld/"
+    r"dyld_shared_cache_arm64e(\.[0-9]+|\.symbols)?$"
 )
 SYMBOL = "+[SBFCARenderer shouldUseXPCServiceForRendering]"
 ARTIFACTS = Path("artifacts")
