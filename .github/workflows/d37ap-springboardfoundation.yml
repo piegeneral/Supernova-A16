@@ -5,7 +5,6 @@ on:
   push:
     branches:
       - master
-      - part-3-2-springboardfoundation-audit
     paths:
       - ".github/scripts/extract_d37ap_dyld_cache.py"
       - ".github/workflows/d37ap-springboardfoundation.yml"
