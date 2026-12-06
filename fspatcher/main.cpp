@@ -679,7 +679,8 @@ namespace
         CLI11_PARSE(app, argc, argv);
 
         if (audit_springboardfoundation && disk_path.empty()) {
-            throw std::runtime_error("--audit-springboardfoundation requires --disk with the target system volume image");
+            throw std::runtime_error(
+                "--audit-springboardfoundation requires --disk with the target system volume image");
         }
 
         Storage             storage(disk_path);
@@ -692,10 +693,10 @@ namespace
             const auto image = analyser.find_image(PrivateFrameworkMatch("SpringBoardFoundation"));
             constexpr auto symbol = "+[SBFCARenderer shouldUseXPCServiceForRendering]";
             const auto address = image.resolve_sym(symbol);
-            std::cout << "SpringBoardFoundation image found: " << image.file.path().string() << '\\n'
-                      << "Required symbol found: " << symbol << '\\n'
-                      << "Symbol VM address: 0x" << std::hex << address << std::dec << '\\n'
-                      << "Read-only audit passed. No files were modified.\\n";
+            std::cout << "SpringBoardFoundation image found: " << image.file.path().string() << '\n'
+                      << "Required symbol found: " << symbol << '\n'
+                      << "Symbol VM address: 0x" << std::hex << address << std::dec << '\n'
+                      << "Read-only audit passed. No files were modified.\n";
             return 0;
         }
 
