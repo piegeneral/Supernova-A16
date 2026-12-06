@@ -59,7 +59,6 @@ jobs:
             libavahi-glib-dev \
             libssh-dev \
             libnfs-dev \
-            libblkio-dev \
             libfuse3-dev \
             libusbredirparser-dev \
             libseccomp-dev \
@@ -82,7 +81,7 @@ jobs:
           xmake-version: '3.0.0'
 
       - name: Configure Linux host build
-        run: xmake f -p linux -a x86_64 --wxwidgets=n -y
+        run: xmake f -p linux -a x86_64 --wxwidgets=n --blkio=n -y
 
       - name: Compile emulator
         run: xmake -y
