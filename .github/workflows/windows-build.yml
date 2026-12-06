@@ -10,6 +10,12 @@ on:
 permissions:
   contents: read
 
+# Keep one active run and one latest pending run per ref. Older pending pushes
+# are superseded without cancelling a build already using a runner.
+concurrency:
+  group: windows-build-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build:
     name: Build Windows x86_64 host
