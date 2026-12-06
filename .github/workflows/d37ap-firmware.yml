@@ -17,6 +17,11 @@ on:
 permissions:
   contents: read
 
+# Avoid queuing multiple identical hardware audits for rapid successive pushes.
+concurrency:
+  group: d37ap-firmware-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   inspect:
     name: Range-fetch verified D37AP DeviceTree and kernelcache
