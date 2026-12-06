@@ -34,6 +34,7 @@ jobs:
             python3 \
             ninja-build \
             libglib2.0-dev \
+            zlib1g-dev \
             libpixman-1-dev \
             libgnutls28-dev \
             libslirp-dev \
@@ -69,7 +70,7 @@ jobs:
           xmake-version: '3.0.0'
 
       - name: Configure Linux host build
-        run: xmake f -p linux -a x86_64 -y
+        run: xmake f -p linux -a x86_64 --wxwidgets=n --blkio=n -y
 
       - name: Compile emulator
         run: xmake -y
