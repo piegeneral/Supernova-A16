@@ -660,6 +660,7 @@ namespace
         bool                  dryRun        = false;
         bool                  unredact_logs = false;
         bool                  no_sw         = false;
+        bool                  audit_springboardfoundation = false;
 
         CLI::App app{"Inferno Filesystem Patcher"};
         argv = app.ensure_utf8(argv);
@@ -672,12 +673,31 @@ namespace
         dryRunOpt->excludes(revertOnlyOpt);
         app.add_flag("--unredact-logs", unredact_logs, "Patch libsystem_trace.dylib to unredact logs");
         app.add_flag("--no-sw", no_sw, "Apply no software rendering patches");
+        app.add_flag("--audit-springboardfoundation", audit_springboardfoundation,
+                     "Read-only check for SpringBoardFoundation and its required renderer symbol");
 
         CLI11_PARSE(app, argc, argv);
+
+        if (audit_springboardfoundation && disk_path.empty()) {
+            throw std::runtime_error("--audit-springboardfoundation requires --disk with the target system volume image");
+        }
 
         Storage             storage(disk_path);
         DyldStorage         dyld_storage(storage);
         const CacheAnalyser analyser(dyld_storage);
+
+        // This branch must stay before the revert loop below: an audit must never
+        // revert or write patches to the supplied system volume.
+        if (audit_springboardfoundation) {
+            const auto image = analyser.find_image(PrivateFrameworkMatch("SpringBoardFoundation"));
+            constexpr auto symbol = "+[SBFCARenderer shouldUseXPCServiceForRendering]";
+            const auto address = image.resolve_sym(symbol);
+            std::cout << "SpringBoardFoundation image found: " << image.file.path().string() << '\\n'
+                      << "Required symbol found: " << symbol << '\\n'
+                      << "Symbol VM address: 0x" << std::hex << address << std::dec << '\\n'
+                      << "Read-only audit passed. No files were modified.\\n";
+            return 0;
+        }
 
         std::vector<FileRef> targets;
         targets.reserve(analyser.caches.size());
