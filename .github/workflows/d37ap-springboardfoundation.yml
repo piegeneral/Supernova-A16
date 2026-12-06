@@ -1,0 +1,113 @@
+name: Inspect iPhone 15 D37AP SpringBoardFoundation cache
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - master
+      - part-3-2-springboardfoundation-audit
+    paths:
+      - ".github/scripts/extract_d37ap_dyld_cache.py"
+      - ".github/workflows/d37ap-springboardfoundation.yml"
+      - "fspatcher/main.cpp"
+      - "fspatcher/storage.hpp"
+      - "xmake.lua"
+      - "fspatcher/xmake.lua"
+  pull_request:
+    branches:
+      - master
+    paths:
+      - ".github/scripts/extract_d37ap_dyld_cache.py"
+      - ".github/workflows/d37ap-springboardfoundation.yml"
+      - "fspatcher/main.cpp"
+      - "fspatcher/storage.hpp"
+      - "xmake.lua"
+      - "fspatcher/xmake.lua"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: d37ap-springboardfoundation-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  extract-and-audit:
+    name: Extract exact-build D37AP dyld cache and run patcher audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Check out Supernova-A16
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: stable
+
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config git python3 ninja-build \
+            libglib2.0-dev libpixman-1-dev libgnutls28-dev libslirp-dev \
+            libfdt-dev libzstd-dev liblz4-dev liblzo2-dev libbz2-dev \
+            libcurl4-openssl-dev libgmp-dev nettle-dev libtasn1-6-dev \
+            libusb-1.0-0-dev libaio-dev liburing-dev libcap-ng-dev \
+            libattr1-dev libncurses-dev libgtk-3-dev libsdl2-dev
+
+      - name: Build and install Apple's LZFSE library
+        run: |
+          git clone --depth 1 https://github.com/lzfse/lzfse.git /tmp/lzfse
+          make -C /tmp/lzfse -j2
+          sudo make -C /tmp/lzfse install INSTALL_PREFIX=/usr/local
+          test -f /usr/local/include/lzfse.h
+          test -f /usr/local/lib/liblzfse.a
+
+      - name: Install XMake
+        uses: xmake-io/github-action-setup-xmake@v1
+        with:
+          xmake-version: "3.0.0"
+
+      - name: Build the filesystem patcher
+        run: |
+          xmake f -p linux -a x86_64 --tools=y -y
+          xmake build inferno-fs-patcher -y
+          PATCHER="$(find build -type f -name inferno-fs-patcher -print -quit)"
+          test -n "$PATCHER"
+          "$PATCHER" --help
+          echo "FSPATCHER_BINARY=$PATCHER" >> "$GITHUB_ENV"
+
+      - name: Check out pinned IPSW parser
+        uses: actions/checkout@v4
+        with:
+          repository: blacktop/ipsw
+          ref: b7c78d3da084aaab765a526bbda30dc6785eec20
+          path: ipsw-source
+
+      - name: Build pinned IPSW parser
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          go build -C ipsw-source -o "$HOME/.local/bin/ipsw" ./cmd/ipsw
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          ipsw extract --help | grep -q -- "--ranged"
+          ipsw extract --help | grep -q -- "--ranged-dmg"
+
+      - name: Extract D37AP dyld cache and run the real patcher audit
+        run: |
+          python -m py_compile .github/scripts/extract_d37ap_dyld_cache.py
+          python .github/scripts/extract_d37ap_dyld_cache.py
+
+      - name: Upload dyld cache, extraction logs, and compatibility report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: supernova-a16-d37ap-springboardfoundation-cache
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 7
