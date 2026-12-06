@@ -661,6 +661,7 @@ namespace
         bool                  unredact_logs = false;
         bool                  no_sw         = false;
         bool                  audit_springboardfoundation = false;
+        std::filesystem::path cache_root;
 
         CLI::App app{"Inferno Filesystem Patcher"};
         argv = app.ensure_utf8(argv);
@@ -675,15 +676,20 @@ namespace
         app.add_flag("--no-sw", no_sw, "Apply no software rendering patches");
         app.add_flag("--audit-springboardfoundation", audit_springboardfoundation,
                      "Read-only check for SpringBoardFoundation and its required renderer symbol");
+        app.add_option("--cache-root", cache_root,
+                       "Root directory containing System/Library/Caches/com.apple.dyld");
 
         CLI11_PARSE(app, argc, argv);
 
-        if (audit_springboardfoundation && disk_path.empty()) {
+        if (audit_springboardfoundation && disk_path.empty() == cache_root.empty()) {
             throw std::runtime_error(
-                "--audit-springboardfoundation requires --disk with the target system volume image");
+                "--audit-springboardfoundation requires exactly one of --disk or --cache-root");
+        }
+        if (!disk_path.empty() && !cache_root.empty()) {
+            throw std::runtime_error("--disk and --cache-root cannot be used together");
         }
 
-        Storage             storage(disk_path);
+        Storage             storage(disk_path, cache_root);
         DyldStorage         dyld_storage(storage);
         const CacheAnalyser analyser(dyld_storage);
 
