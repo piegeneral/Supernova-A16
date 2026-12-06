@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - master
+      - part-3-3-core-boot-dependency-audit
     paths:
       - ".github/scripts/fetch_d37ap_firmware.py"
       - ".github/scripts/audit_d37ap_devtree.py"
