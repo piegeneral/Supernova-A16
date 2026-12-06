@@ -660,6 +660,8 @@ namespace
         bool                  dryRun        = false;
         bool                  unredact_logs = false;
         bool                  no_sw         = false;
+        bool                  audit_springboardfoundation = false;
+        std::filesystem::path cache_root;
 
         CLI::App app{"Inferno Filesystem Patcher"};
         argv = app.ensure_utf8(argv);
@@ -672,12 +674,37 @@ namespace
         dryRunOpt->excludes(revertOnlyOpt);
         app.add_flag("--unredact-logs", unredact_logs, "Patch libsystem_trace.dylib to unredact logs");
         app.add_flag("--no-sw", no_sw, "Apply no software rendering patches");
+        app.add_flag("--audit-springboardfoundation", audit_springboardfoundation,
+                     "Read-only check for SpringBoardFoundation and its required renderer symbol");
+        app.add_option("--cache-root", cache_root,
+                       "Root directory containing System/Library/Caches/com.apple.dyld");
 
         CLI11_PARSE(app, argc, argv);
 
-        Storage             storage(disk_path);
+        if (audit_springboardfoundation && disk_path.empty() == cache_root.empty()) {
+            throw std::runtime_error(
+                "--audit-springboardfoundation requires exactly one of --disk or --cache-root");
+        }
+        if (!disk_path.empty() && !cache_root.empty()) {
+            throw std::runtime_error("--disk and --cache-root cannot be used together");
+        }
+
+        Storage             storage(disk_path, cache_root);
         DyldStorage         dyld_storage(storage);
         const CacheAnalyser analyser(dyld_storage);
+
+        // This branch must stay before the revert loop below: an audit must never
+        // revert or write patches to the supplied system volume.
+        if (audit_springboardfoundation) {
+            const auto image = analyser.find_image(PrivateFrameworkMatch("SpringBoardFoundation"));
+            constexpr auto symbol = "+[SBFCARenderer shouldUseXPCServiceForRendering]";
+            const auto address = image.resolve_sym(symbol);
+            std::cout << "SpringBoardFoundation image found: " << image.file.path().string() << '\n'
+                      << "Required symbol found: " << symbol << '\n'
+                      << "Symbol VM address: 0x" << std::hex << address << std::dec << '\n'
+                      << "Read-only audit passed. No files were modified.\n";
+            return 0;
+        }
 
         std::vector<FileRef> targets;
         targets.reserve(analyser.caches.size());
