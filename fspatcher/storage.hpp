@@ -201,12 +201,14 @@ public:
 class Storage : public FileSystem
 {
     std::filesystem::path                      disk_path;
+    std::filesystem::path                      host_root;
     BlockBackend*                              disk{nullptr};
     std::unordered_map<std::string, ApfsFile*> files;
 
 public:
-    explicit Storage(const std::filesystem::path& disk_path) :
-        disk_path(disk_path)
+    explicit Storage(const std::filesystem::path& disk_path, const std::filesystem::path& host_root = {}) :
+        disk_path(disk_path),
+        host_root(host_root)
     {
         if (disk_path.empty()) { return; }
 
@@ -233,9 +235,10 @@ public:
     auto open(const std::filesystem::path& path, const std::ios::openmode mode = std::ios::in) -> File override
     {
         if (this->disk == nullptr) {
-            auto buf = std::make_unique<std::filebuf>();
-            if (buf->open(path, mode | std::ios::binary) == nullptr) {
-                throw std::runtime_error("failed to open `" + path.string() + '`');
+            const auto host_path = this->host_root.empty() ? path : this->host_root / path.relative_path();
+            auto       buf       = std::make_unique<std::filebuf>();
+            if (buf->open(host_path, mode | std::ios::binary) == nullptr) {
+                throw std::runtime_error("failed to open `" + host_path.string() + '`');
             }
             return File(std::move(buf));
         }
@@ -253,7 +256,12 @@ public:
 
     [[nodiscard]]
     auto host_path(const std::filesystem::path& path) const -> std::filesystem::path override
-    { return this->host_path(path, {}); }
+    {
+        if (this->disk == nullptr) {
+            return this->host_root.empty() ? path : this->host_root / path.relative_path();
+        }
+        return this->host_path(path, {});
+    }
 
     [[nodiscard]]
     auto host_path(const std::filesystem::path& path, const std::string_view tag) const -> std::filesystem::path
