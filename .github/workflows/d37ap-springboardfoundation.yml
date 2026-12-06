@@ -5,16 +5,7 @@ on:
   push:
     branches:
       - master
-    paths:
-      - ".github/scripts/extract_d37ap_dyld_cache.py"
-      - ".github/workflows/d37ap-springboardfoundation.yml"
-      - "fspatcher/main.cpp"
-      - "fspatcher/storage.hpp"
-      - "xmake.lua"
-      - "fspatcher/xmake.lua"
-  pull_request:
-    branches:
-      - master
+      - part-3-2-springboardfoundation-audit
     paths:
       - ".github/scripts/extract_d37ap_dyld_cache.py"
       - ".github/workflows/d37ap-springboardfoundation.yml"
