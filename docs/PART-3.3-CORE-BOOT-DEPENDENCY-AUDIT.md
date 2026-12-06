@@ -183,3 +183,44 @@ kernel and root filesystem path have evidence of working.
 No change in this plan proves that XNU boots, that launchd starts, or that SpringBoard
 runs. The goal is to turn unknown hardware and boot assumptions into verified
 contracts, then fix the ones that block the next observable boot checkpoint.
+
+
+## Source-level findings from the first implementation pass
+
+The following are confirmed by reading the current branch source. They are audit
+findings, not yet proven firmware incompatibilities:
+
+- `hw/arm/t8120.c` sets `DRAM_BASE` to `0x800000000`, maps `machine->ram` there,
+  and passes `machine->maxram_size` as the boot-info DRAM size. The physical memory
+  report remains unresolved, so this is a high-priority unverified assumption.
+- The same file maps two AIC MMIO regions into each CPU's private address space at
+  `0x23B100000` and `0x23B108000`. `apple_aic_realize` creates a per-CPU 0x8000
+  register window and a separate 0x1000 timebase window. The precise mapping must be
+  compared with every D37AP AIC `reg` tuple and its address translation; matching
+  offsets by visual inspection is not sufficient.
+- `hw/intc/apple_aic.c` hardcodes `kCNTFRQ = 24000000` for its emulated AIC timer.
+  `hw/arm/a13.c` also initializes the CPU generic timer frequency to 24 MHz, and
+  `t8030_update_device_tree` publishes the CPU's `gt_cntfrq_hz` as
+  `timebase-frequency`. These values are internally consistent in source, but
+  target-firmware confirmation is still required before changing them.
+- The AIC device model exposes one 0x8000 MMIO window and one 0x1000 timebase window
+  per CPU. The machine maps both regions into each CPU's private address space, not
+  into the global system address space. That distinction must be retained when
+  interpreting the DeviceTree's parent-bus `ranges` and AIC `reg` entries.
+- `t8030_update_device_tree` also writes several fixed 24 MHz peripheral/bus/memory
+  frequencies and hardcodes AIC-related properties. These should be checked against
+  D37AP firmware one property at a time; do not bulk-replace them based on the SoC name.
+
+### Next verification gate
+
+Before any AIC or DRAM code change, obtain the actual run artifact from the
+D37AP firmware workflow for the exact target build and extend its report to include:
+the full AIC `reg` property representation, parent `#address-cells` and
+`#size-cells`, relevant ancestor `ranges`, the AIC node's interrupt-controller
+properties, and the CPU timer frequency properties. Then compare the translated
+physical windows against the emulator's per-CPU mappings. For DRAM, preserve and
+inspect the original DeviceTree component bytes and any bootloader/kernel memory-map
+records; the current parsed JSON alone is insufficient.
+
+No RAM or AIC constants were changed during this pass because the available evidence
+does not yet prove a replacement value.
