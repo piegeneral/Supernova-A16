@@ -127,3 +127,29 @@ cache analyser's symbol tables. It exits before the patcher's revert/write path 
 must not modify the supplied image. A successful result proves that the framework
 and symbol are discoverable in that cache; it does not prove the function's runtime
 semantics or that SpringBoard will boot successfully.
+
+## SpringBoardFoundation cache extraction
+
+The dedicated workflow `.github/workflows/d37ap-springboardfoundation.yml` targets
+only iPhone15,4 / D37AP, iOS 27.2.1 build 24B156. It refuses to silently
+substitute a newer firmware build.
+
+The workflow uses the pinned `blacktop/ipsw` revision
+`b7c78d3da084aaab765a526bbda30dc6785eec20` and its remote APFS range extraction
+mode. It attempts the normal filesystem image first and the SystemOS image second,
+requesting only physical files matching the expected arm64e dyld cache path and
+its subcache/symbol companions. It does not download the full IPSW or whole DMG.
+
+The workflow also builds `inferno-fs-patcher` and runs its read-only compatibility
+check against the extracted directory using `--cache-root`. The new host-root
+mapping in `fspatcher/storage.hpp` lets the existing `CacheAnalyser` read those
+extracted files without mounting or modifying an APFS image. The audit exits before
+the patcher's revert/write path.
+
+Artifacts include the main cache, any extracted companions, extraction logs,
+`ipsw dyld info` output, the patcher's audit log, and
+`d37ap-springboardfoundation-cache-audit.json`. If extraction is blocked by an
+unsupported layout or missing decryption material, the report records that result
+instead of substituting another firmware or claiming success. A successful symbol
+lookup verifies cache-level compatibility only; it does not prove SpringBoard
+runtime boot.
