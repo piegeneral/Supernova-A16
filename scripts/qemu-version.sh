@@ -3,8 +3,14 @@
 set -eu
 
 dir="$1"
-pkgversion="$2"
-version="$3"
+pkgversion="${2-}"
+version="${3-}"
+
+# Keep the script safe when a shell invocation omits optional positional args.
+# The canonical version is stored in the repository VERSION file.
+if [ -z "$version" ] && [ -f "$dir/VERSION" ]; then
+    version=$(cat "$dir/VERSION")
+fi
 
 if [ -z "$pkgversion" ]; then
     cd "$dir"
