@@ -10,7 +10,6 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import re
 import subprocess
 import urllib.request
 from pathlib import Path
@@ -191,6 +190,7 @@ def main() -> None:
         "main_cache_size": selected_cache.stat().st_size,
         "main_cache_sha256": sha256_file(selected_cache),
         "cache_magic": magic,
+        "expected_symbol": SYMBOL,
         "companion_cache_files": companion_files,
         "dyld_info_exit_code": cache_info.returncode,
         "patcher_audit_exit_code": patcher_result.returncode,
