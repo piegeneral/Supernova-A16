@@ -103,3 +103,27 @@ Samsung serial driver families are present in this exact kernel image.
 3. Inspect the AIC MMIO model and reconcile its register windows with D37AP data.
 4. Extract DRAM cells without lossy JSON conversion.
 5. Add early boot diagnostics and perform an actual QEMU kernel boot test.
+
+## SpringBoardFoundation compatibility audit
+
+The filesystem patcher currently requires the private framework
+`/System/Library/PrivateFrameworks/SpringBoardFoundation.framework/SpringBoardFoundation`
+and the symbol
+`+[SBFCARenderer shouldUseXPCServiceForRendering]` (see `fspatcher/main.cpp`).
+
+The firmware workflow described above does not stage a decrypted system volume or
+its dyld shared cache, so the symbol's presence in iOS 27.2.1 build 24B156 has not
+yet been established by this audit. Do not rename, remove, or make this patch
+optional until the matching target cache has been checked.
+
+A read-only check is available in the filesystem patcher:
+
+```sh
+fspatcher --disk <target-system-volume-image> --audit-springboardfoundation
+```
+
+The command checks the framework image and resolves the exact symbol using the
+cache analyser's symbol tables. It exits before the patcher's revert/write path and
+must not modify the supplied image. A successful result proves that the framework
+and symbol are discoverable in that cache; it does not prove the function's runtime
+semantics or that SpringBoard will boot successfully.
