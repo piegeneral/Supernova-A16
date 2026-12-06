@@ -1,0 +1,175 @@
+# Part 3.3 — Core Boot Dependency Audit
+
+## Objective
+
+Improve the evidence-backed probability of reaching a genuine SpringBoard session on
+iPhone15,4 / D37AP running iOS 27.2.1 build 24B156.
+
+This part is about the real boot dependency chain. It is not a UI feature, crash-dialog
+implementation, generic CI cleanup, or a claim that SpringBoard can already boot.
+
+## Working rules
+
+1. Keep all work on this feature branch until reviewed. Do not modify `master` directly.
+2. Do not guess physical addresses, DRAM size/base, register behavior, firmware paths,
+   CPU feature bits, or boot arguments.
+3. For each proposed change, record the target-firmware evidence, source-code location,
+   expected boot stage affected, and a test that can falsify the change.
+4. Separate confirmed hardware facts from emulator assumptions and unknowns.
+5. Prefer small changes that unlock a measurable boot checkpoint. Do not add placeholder
+   devices or silently treat unimplemented MMIO as success.
+6. A successful compile or firmware extraction is not a successful XNU boot. A kernel
+   reaching an early diagnostic is not a successful userspace or SpringBoard boot.
+
+## Dependency chain and work order
+
+### 3.3.1 — Physical memory map and carveouts
+
+**Why it matters:** XNU cannot establish its page tables, kernel allocator, and protected
+regions correctly if the RAM map, reserved regions, or carveouts are wrong.
+
+**Audit targets:**
+- Raw-cell-aware decoding of the D37AP DeviceTree `/memory` node, including parent
+  `#address-cells` and `#size-cells`.
+- Cross-check the decoded range against firmware boot metadata and the machine's RAM
+  allocation, not just a lossy JSON rendering.
+- Reconcile the current `DRAM_BASE`, 6 GiB limit, `dram_base`/`dram_size`, framebuffer,
+  panic log, SEP, SPTM/TZ0, and other reserved carveouts.
+- Check for overlaps, holes, truncation, alignment, and addresses outside installed RAM.
+
+**Exit evidence:** a report with exact base/size cells, decoded ranges, corroborating
+source(s), and an automated overlap/bounds check. No memory constants change until the
+evidence is conclusive.
+
+### 3.3.2 — CPU model and XNU entry state
+
+**Why it matters:** A correct kernel image still cannot run if the emulated CPU lacks
+required AArch64 instructions, system registers, exception-level behavior, timers, or
+the expected initial register state.
+
+**Audit targets:**
+- Compare the selected Apple A16 CPU model against the D37AP kernel's required CPU
+  features and the actual T8120/A16 core topology.
+- Inspect reset state, exception level, MMU/cache state, vector setup, timer frequency,
+  MPIDR values, cluster mapping, PSCI/power-on behavior, and secondary CPU handoff.
+- Identify CPU features or system registers that are merely passed through, stubbed, or
+  inherited from older Apple SoC models.
+
+**Exit evidence:** a feature/register matrix tied to firmware or kernel evidence and
+focused tests for reset and CPU bring-up. Do not advertise full CPU compatibility.
+
+### 3.3.3 — Interrupt controller and timekeeping
+
+**Why it matters:** XNU's scheduler, inter-processor coordination, timers, and device
+drivers depend on correct interrupt delivery.
+
+**Audit targets:**
+- Reconcile D37AP AIC-v2 DeviceTree register tuples and address translation with the
+  emulator's per-CPU MMIO windows.
+- Verify AIC capabilities, interrupt vector limits, EIR bank allocation, destination
+  routing, masking/acknowledgement, IPI delivery, and per-CPU register windows.
+- Verify architectural timer frequency and AIC timer behavior against the target.
+- Keep the known six-CPU / interrupt-ID-through-892 facts distinct from unverified
+  register-window behavior.
+
+**Exit evidence:** a documented register map and deterministic tests for IRQ, IPI,
+mask/unmask, acknowledgement, and timer delivery.
+
+### 3.3.4 — DMA translation and protected I/O
+
+**Why it matters:** Storage, display, and coprocessor devices may fail or hang when DMA
+addresses are translated incorrectly or access is denied.
+
+**Audit targets:**
+- DART instance locations, page sizes, SID masks/remapping, TTBR/PTE walks, TLB
+  invalidation, fault reporting, and interrupt behavior.
+- SART region decoding, access permissions, and IOMMU notification behavior.
+- DMA paths used by the boot-critical storage and firmware devices before broad
+  peripheral coverage.
+
+**Exit evidence:** targeted translation and fault tests using firmware-derived
+configurations. Do not bypass protection merely to suppress a device error.
+
+### 3.3.5 — iBoot-to-XNU handoff
+
+**Why it matters:** Kernel loading is only one part of boot. The entry address, boot
+arguments, DeviceTree, memory map, trust cache, nonce/ticket metadata, and protected
+monitor handoff must agree.
+
+**Audit targets:**
+- Kernel Mach-O/fileset segment placement and entry-point calculation.
+- DeviceTree mutation and serialization, including `chosen/memory-map`, CPU nodes,
+  boot arguments, and carveout records.
+- Boot arguments and target-specific required images.
+- SPTM/TXM loading and handoff when the target kernel requires them.
+- Initial CPU registers and exception/MMU state at the XNU entry point.
+
+**Exit evidence:** a reproducible handoff audit that checks every referenced physical
+range and required image before transferring control, plus traceable entry diagnostics.
+
+### 3.3.6 — Boot-critical storage and filesystem path
+
+**Why it matters:** SpringBoard cannot launch unless the kernel can mount the intended
+system/data volumes and the required files are discoverable.
+
+**Audit targets:**
+- NVMe/ANS and its PCIe, DART, SART, and interrupt dependencies.
+- APFS container/volume/snapshot discovery and the exact system volume selected.
+- Required boot manifests, trust cache, dyld shared cache, and system framework files.
+- Distinguish extraction/decryption availability from guest-side filesystem support.
+
+**Exit evidence:** a verified guest-visible root-volume path and logs showing the required
+system files can be read by the guest. Host-side file extraction alone is insufficient.
+
+### 3.3.7 — SpringBoard userspace prerequisites
+
+**Why it matters:** A running XNU kernel does not imply that launchd or SpringBoard can
+start.
+
+**Audit targets:**
+- launchd and essential system service startup dependencies.
+- dyld shared-cache mapping and required subcache availability.
+- The exact SpringBoard and SpringBoardFoundation images and required symbols.
+- The existing SpringBoardFoundation patch's target-build compatibility.
+- Graphics/display services only after the base userspace path is understood.
+
+**Exit evidence:** logs showing launchd startup, successful mapping/loading of required
+images, and an actual SpringBoard process start. A symbol lookup in a host-side cache
+audit is not runtime proof.
+
+## First priority
+
+Start with **3.3.1 (physical memory map and carveouts)** and **3.3.3 (AIC MMIO layout)**.
+Both are concrete hardware-contract questions already identified in the D37AP audit.
+The current memory-node JSON output is lossy, and the AIC per-CPU windows have not yet
+been reconciled with the target DeviceTree. These must be resolved before speculative
+changes to RAM or interrupt mappings.
+
+Then proceed through CPU/entry state and DMA, followed by the iBoot handoff and
+boot-critical storage path. Userspace and SpringBoard dependencies come after the
+kernel and root filesystem path have evidence of working.
+
+## Current known state
+
+- Target: iPhone15,4 / D37AP, iOS 27.2.1 build 24B156.
+- Six CPU nodes are present in the inspected DeviceTree: four Sawtooth E cores and
+  two Everest P cores.
+- D37AP AIC DeviceTree reports `aic,2`, six main CPUs, and interrupt IDs through 892;
+  28 EIR banks are configured in the current machine model.
+- The D37AP UART node reports `uart-1,samsung`, child offset `0x35200000`, and IRQ
+  644; the machine now creates one UART at the translated address.
+- The kernelcache was extracted and inspected, but has not been demonstrated executing
+  in QEMU.
+- DRAM base/size and the AIC per-CPU MMIO mapping relationship remain unverified.
+- The machine implementation in `hw/arm/t8120.c` still contains T8030-derived names,
+  assumptions, and hardcoded peripheral configuration. Each item must be checked
+  individually; inherited code is not automatically wrong, but it is not target proof.
+- Part 3.2 PR #3 is still open and its dedicated SpringBoardFoundation cache workflow
+  was pending at the last status check. Its outcome must be checked separately; this
+  plan does not treat that audit as complete.
+
+## What this part does not claim
+
+No change in this plan proves that XNU boots, that launchd starts, or that SpringBoard
+runs. The goal is to turn unknown hardware and boot assumptions into verified
+contracts, then fix the ones that block the next observable boot checkpoint.
