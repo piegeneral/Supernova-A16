@@ -141,9 +141,12 @@ audit is not runtime proof.
 
 Start with **3.3.1 (physical memory map and carveouts)** and **3.3.3 (AIC MMIO layout)**.
 Both are concrete hardware-contract questions already identified in the D37AP audit.
-The current memory-node JSON output is lossy, and the AIC per-CPU windows have not yet
-been reconciled with the target DeviceTree. These must be resolved before speculative
-changes to RAM or interrupt mappings.
+The current `ipsw` DeviceTree parser preserves each property's raw byte length while
+reading it, but its generic value decoder maps an all-zero property to the scalar `0`.
+Therefore the JSON value alone cannot establish a RAM range. The exact `/memory`
+property bytes and their length must be captured from the decoded DeviceTree payload.
+The AIC per-CPU windows also remain unreconciled with the target DeviceTree. Resolve
+both questions before changing RAM or interrupt mappings.
 
 Then proceed through CPU/entry state and DMA, followed by the iBoot handoff and
 boot-critical storage path. Userspace and SpringBoard dependencies come after the
@@ -161,6 +164,13 @@ kernel and root filesystem path have evidence of working.
 - The kernelcache was extracted and inspected, but has not been demonstrated executing
   in QEMU.
 - DRAM base/size and the AIC per-CPU MMIO mapping relationship remain unverified.
+- Source inspection of the pinned `blacktop/ipsw` parser confirms `readNodeProperty`
+  retains the exact property value bytes (excluding alignment padding), while
+  `parseValue` returns scalar `0` for any all-zero byte sequence. The existing JSON
+  report therefore does not expose the raw `/memory/reg` bytes or their length. This
+  is a tooling-observability gap, not proof that the firmware contains a valid RAM
+  tuple that the parser accidentally discarded. The next memory step must preserve
+  and report the raw property bytes before attempting cell decoding.
 - The machine implementation in `hw/arm/t8120.c` still contains T8030-derived names,
   assumptions, and hardcoded peripheral configuration. Each item must be checked
   individually; inherited code is not automatically wrong, but it is not target proof.
