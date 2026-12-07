@@ -96,10 +96,28 @@ The decompressed Mach-O fileset also contains entries for
 `AppleSamsungSerial`. This confirms that the matching T8120, AIC-v2, and
 Samsung serial driver families are present in this exact kernel image.
 
+### Secure-monitor boot inputs
+
+The firmware workflow now retrieves the regular and restore SPTM/TXM components
+from the selected D37AP BuildIdentity and verifies each downloaded member against
+its manifest digest. It also retains iBoot-named manifest components when present
+so the bootloader's DRAM and DeviceTree handoff can be investigated.
+
+The T8120 machine exposes `sptm=` and `txm=` file properties. The iBoot loader
+uses those paths before falling back to the corresponding Preboot/FUD files. This
+allows an experimental boot probe to supply the verified raw IMG4 components
+without first constructing an APFS Preboot volume. It does not establish that the
+payloads are accepted or that the kernel boots.
+
+A separate GitHub Actions workflow now builds the emulator, downloads the
+manifest-verified firmware artifact, and attempts a headless early-kernel boot
+while capturing the T8120 UART. Its diagnostics must be reviewed before claiming
+XNU execution.
+
 ## Next engineering checkpoints
 
-1. Confirm Linux and Windows builds for the AIC/UART corrections and headless T8120 smoke test.
-2. Confirm the firmware workflow uploads both verified binary members.
-3. Inspect the AIC MMIO model and reconcile its register windows with D37AP data.
-4. Extract DRAM cells without lossy JSON conversion.
-5. Add early boot diagnostics and perform an actual QEMU kernel boot test.
+1. Confirm Linux and Windows builds for the direct SPTM/TXM inputs and corrected headless T8120 smoke test.
+2. Confirm the updated firmware workflow extracts and verifies iBoot, SPTM, and TXM artifacts.
+3. Review the early-kernel boot probe's console and UART artifacts; do not equate a QEMU process start with an XNU boot.
+4. Extract DRAM initialization evidence from iBoot and reconcile it with the unresolved D37AP memory map.
+5. Establish verified early XNU UART output before attempting GPU, display, or SpringBoard work.
