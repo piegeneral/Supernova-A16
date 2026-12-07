@@ -9,6 +9,7 @@ from typing import Any
 
 TREE = Path("artifacts/d37ap-devicetree.json")
 SYMBOLS = Path("artifacts/d37ap-kernel-memory-symbols.txt")
+IBOOT_STRINGS = Path("artifacts/d37ap-iboot-strings.txt")
 OUT = Path("artifacts/d37ap-memory-investigation.json")
 
 
@@ -47,6 +48,12 @@ def main() -> None:
             if re.search(r"(?i)(phys|mem|dram|ram|boot.?arg|page.?size|vm.?base)", line):
                 symbol_lines.append(line)
 
+    iboot_lines = []
+    if IBOOT_STRINGS.is_file():
+        for line in IBOOT_STRINGS.read_text(encoding="utf-8", errors="replace").splitlines():
+            if re.search(r"(?i)(dram|memsize|memory.?map|phys.?mem|boot.?args|bootargs)", line):
+                iboot_lines.append(line[:1000])
+
     report = {
         "device": "iPhone15,4",
         "board": "D37AP",
@@ -54,6 +61,8 @@ def main() -> None:
         "root_size_cells": tree.get("#size-cells"),
         "device_tree_memory_evidence": nodes,
         "kernel_memory_symbol_evidence": symbol_lines,
+        "iboot_memory_string_evidence": iboot_lines,
+        "iboot_strings_available": IBOOT_STRINGS.is_file(),
         "ram_base": None,
         "ram_size": None,
         "status": "unresolved_requires_raw_property_or_bootloader_evidence",
