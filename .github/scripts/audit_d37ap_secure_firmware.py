@@ -46,6 +46,7 @@ def main() -> None:
         })
 
     has_sptm_segment = "__DATA_SPTM" in segment_names
+    boot_chain = report.get("boot_chain_components", [])
     normalized_inventory = []
     for item in inventory:
         name = str(item.get("component_name", ""))
@@ -67,12 +68,34 @@ def main() -> None:
         and item.get("archive_member_present")
     ]
 
+    def verified_artifact(component_name: str) -> dict[str, Any] | None:
+        for item in boot_chain:
+            if item.get("component_name") == component_name:
+                artifact = ARTIFACTS / str(item.get("artifact", ""))
+                if (
+                    item.get("manifest_digest_verified") is True
+                    and artifact.is_file()
+                ):
+                    return item
+        return None
+
+    verified_sptm = verified_artifact("Ap,SecurePageTableMonitor")
+    verified_txm = verified_artifact("Ap,TrustedExecutionMonitor")
+    verified_iboot = [
+        item for item in boot_chain
+        if "iboot" in str(item.get("component_name", "")).lower()
+        and item.get("manifest_digest_verified") is True
+        and (ARTIFACTS / str(item.get("artifact", ""))).is_file()
+    ]
+
     if not macho_available:
         status = "kernel_macho_report_missing"
     elif has_sptm_segment and not (sptm_candidates and txm_candidates):
-        status = "sptm_txm_required_but_not_staged"
+        status = "sptm_txm_required_but_not_in_manifest"
+    elif has_sptm_segment and not (verified_sptm and verified_txm):
+        status = "sptm_txm_manifest_candidates_found_but_artifacts_not_verified"
     elif has_sptm_segment:
-        status = "sptm_txm_manifest_candidates_found_but_not_extracted_or_validated"
+        status = "sptm_txm_manifest_verified_artifacts_available_not_boot_tested"
     else:
         status = "no_sptm_segment_detected_in_macho_report"
 
@@ -85,16 +108,22 @@ def main() -> None:
         "secure_firmware_manifest_candidates": normalized_inventory,
         "sptm_candidate_members_present": sptm_candidates,
         "txm_candidate_members_present": txm_candidates,
+        "verified_sptm_artifact": verified_sptm,
+        "verified_txm_artifact": verified_txm,
+        "verified_iboot_artifacts": verified_iboot,
+        "boot_chain_component_artifacts": boot_chain,
         "required_iboot_preboot_paths": {
             "sptm": "usr/standalone/firmware/FUD/Ap,SecurePageTableMonitor.img4",
             "txm": "usr/standalone/firmware/FUD/Ap,TrustedExecutionMonitor.img4",
         },
         "status": status,
         "important_limit": (
-            "A BuildManifest entry is not proof that the required Preboot/FUD IMG4 "
-            "file has been extracted, decoded, and made available to iBoot. The current "
-            "workflow stages only DeviceTree and KernelCache; it does not build a "
-            "bootable APFS Preboot filesystem or stage these files."
+            "The workflow now retains manifest-digest-verified raw iBoot, SPTM, and "
+            "TXM component files when present. T8120 exposes direct sptm= and txm= "
+            "file inputs to the emulator's iBoot loader, avoiding a Preboot filesystem "
+            "for these two images. This does not prove that the IMG4 payloads load "
+            "successfully or that XNU boots; a real kernel boot and UART output remain "
+            "unverified."
         ),
     }
     OUTPUT.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
