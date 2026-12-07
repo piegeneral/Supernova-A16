@@ -63,6 +63,20 @@ jobs:
       - name: Fetch and inspect D37AP components using HTTP ranges
         run: python .github/scripts/fetch_d37ap_firmware.py
 
+      - name: Extract iBoot strings for DRAM handoff investigation
+        shell: bash
+        run: |
+          IBOOT="$(find artifacts -maxdepth 1 -type f -name 'd37ap-iboot-*.im4p' -print -quit)"
+          if [ -z "$IBOOT" ]; then
+            echo "No iBoot-named component was present in the selected BuildIdentity." > artifacts/d37ap-iboot-strings.txt
+          else
+            set +e
+            ipsw fw iboot "$IBOOT" --strings --min 4 > artifacts/d37ap-iboot-strings.txt 2> artifacts/d37ap-iboot-strings-error.txt
+            status=$?
+            set -e
+            echo "ipsw fw iboot exit status: $status"
+          fi
+
       - name: Audit DeviceTree against T8120 machine configuration
         run: python .github/scripts/audit_d37ap_devtree.py artifacts/d37ap-devicetree.json
 
