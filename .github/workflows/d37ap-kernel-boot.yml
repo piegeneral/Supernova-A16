@@ -1,0 +1,114 @@
+name: D37AP early kernel boot probe
+
+on:
+  workflow_run:
+    workflows:
+      - Inspect iPhone 15 D37AP firmware
+    types:
+      - completed
+    branches:
+      - master
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  boot-probe:
+    if: github.event.workflow_run.conclusion == 'success'
+    name: Probe genuine D37AP XNU boot and UART
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Check out Supernova-A16
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Download verified D37AP firmware artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: supernova-a16-d37ap-hardware-data
+          path: artifacts
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config git python3 ninja-build \
+            libglib2.0-dev zlib1g-dev libpixman-1-dev libgnutls28-dev \
+            libslirp-dev libfdt-dev libzstd-dev liblz4-dev liblzo2-dev \
+            libbz2-dev libcurl4-openssl-dev libgmp-dev nettle-dev \
+            libtasn1-6-dev libusb-1.0-0-dev libaio-dev liburing-dev \
+            libcap-ng-dev libattr1-dev libncurses-dev libgtk-3-dev libsdl2-dev
+
+      - name: Build and install Apple's LZFSE library
+        run: |
+          git clone --depth 1 https://github.com/lzfse/lzfse.git /tmp/lzfse
+          make -C /tmp/lzfse -j2
+          sudo make -C /tmp/lzfse install INSTALL_PREFIX=/usr/local
+          test -f /usr/local/include/lzfse.h
+          test -f /usr/local/lib/liblzfse.a
+
+      - name: Install XMake
+        uses: xmake-io/github-action-setup-xmake@v1
+        with:
+          xmake-version: '3.0.0'
+
+      - name: Compile emulator
+        run: |
+          xmake f -p linux -a x86_64 --wxwidgets=n --blkio=n -y
+          xmake -y
+
+      - name: Verify direct SPTM and TXM inputs
+        run: |
+          BIN="$(find build -type f -name 'inferno-aarch64' -print -quit)"
+          test -n "$BIN"
+          "$BIN" -machine t8120,help > artifacts/t8120-machine-properties.txt 2>&1 || true
+          grep -q 'sptm' artifacts/t8120-machine-properties.txt
+          grep -q 'txm' artifacts/t8120-machine-properties.txt
+          test -s artifacts/d37ap-devicetree.im4p
+          test -s artifacts/d37ap-kernelcache.release.iphone15b
+          test -s artifacts/d37ap-sptm.im4p
+          test -s artifacts/d37ap-txm.im4p
+
+      - name: Run headless D37AP early-kernel boot probe
+        shell: bash
+        run: |
+          set +e
+          BIN="$(find build -type f -name 'inferno-aarch64' -print -quit)"
+          timeout 180s "$BIN" \
+            -machine "t8120,boot-mode=auto,sptm=artifacts/d37ap-sptm.im4p,txm=artifacts/d37ap-txm.im4p" \
+            -m 6G \
+            -kernel artifacts/d37ap-kernelcache.release.iphone15b \
+            -dtb artifacts/d37ap-devicetree.im4p \
+            -display none -monitor none \
+            -serial file:artifacts/d37ap-early-uart.log \
+            -no-reboot > artifacts/d37ap-qemu-console.log 2>&1
+          status=$?
+          echo "$status" > artifacts/d37ap-qemu-exit-status.txt
+          echo "QEMU exit status: $status (124 means the 180-second observation window elapsed)"
+          cat artifacts/d37ap-qemu-console.log
+          if [ "$status" -ne 0 ] && [ "$status" -ne 124 ]; then
+            exit "$status"
+          fi
+          if [ -f artifacts/d37ap-early-uart.log ]; then
+            wc -c artifacts/d37ap-early-uart.log
+          else
+            echo "No UART output file was created."
+          fi
+
+      - name: Upload early boot diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: supernova-a16-d37ap-early-boot-diagnostics
+          path: |
+            artifacts/d37ap-early-uart.log
+            artifacts/d37ap-qemu-console.log
+            artifacts/d37ap-qemu-exit-status.txt
+            artifacts/t8120-machine-properties.txt
+          if-no-files-found: warn
+          retention-days: 14
