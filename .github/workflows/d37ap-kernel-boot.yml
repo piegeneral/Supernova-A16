@@ -71,6 +71,7 @@ jobs:
           grep -q 'txm' artifacts/t8120-machine-properties.txt
           test -s artifacts/d37ap-devicetree.im4p
           test -s artifacts/d37ap-kernelcache.release.iphone15b
+          test -s artifacts/d37ap-seprom.bin
           test -s artifacts/d37ap-sptm.im4p
           test -s artifacts/d37ap-txm.im4p
 
@@ -80,7 +81,7 @@ jobs:
           set +e
           BIN="$(find build -type f -name 'inferno-aarch64' -print -quit)"
           timeout 180s "$BIN" \
-            -machine "t8120,boot-mode=auto,sptm=artifacts/d37ap-sptm.im4p,txm=artifacts/d37ap-txm.im4p" \
+            -machine "t8120,boot-mode=auto,sep-rom=artifacts/d37ap-seprom.bin,sptm=artifacts/d37ap-sptm.im4p,txm=artifacts/d37ap-txm.im4p" \
             -m 6G \
             -kernel artifacts/d37ap-kernelcache.release.iphone15b \
             -dtb artifacts/d37ap-devicetree.im4p \
