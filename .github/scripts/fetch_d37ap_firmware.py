@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Range-fetch only the iPhone 15 (D37AP) DeviceTree and kernelcache from an IPSW.
+"""Range-fetch verified iPhone 15 (D37AP) boot components from an IPSW.
 
 The complete IPSW is never downloaded. remotezip issues HTTP byte-range requests and
-reads only BuildManifest.plist plus the two selected firmware members.
+reads BuildManifest.plist plus only the selected DeviceTree, kernelcache, SEP,
+SPTM, TXM, and supplemental boot-chain members.
 """
 
 from __future__ import annotations
@@ -245,8 +246,8 @@ def main() -> None:
             "the same DeviceTree and KernelCache paths/digests."
         )
 
-        # Read only these two ZIP members. Neither the full IPSW nor either member
-        # is persisted in the repository or uploaded as a binary artifact.
+        # Read only the selected ZIP members. Neither the full IPSW nor any
+        # unselected archive content is downloaded or persisted.
         device_tree = archive.read(dt_path)
         kernelcache = archive.read(kc_path)
 
