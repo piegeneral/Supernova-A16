@@ -250,6 +250,53 @@ def main() -> None:
         device_tree = archive.read(dt_path)
         kernelcache = archive.read(kc_path)
 
+        # Preserve the exact boot-chain monitor images required by this kernel.
+        # The regular and restore variants are distinct manifest components;
+        # retain both so the emulator can be tested against the correct payload.
+        boot_chain_specs = (
+            ("Ap,SecurePageTableMonitor", "d37ap-sptm.im4p"),
+            ("Ap,TrustedExecutionMonitor", "d37ap-txm.im4p"),
+            ("Ap,RestoreSecurePageTableMonitor", "d37ap-restore-sptm.im4p"),
+            ("Ap,RestoreTrustedExecutionMonitor", "d37ap-restore-txm.im4p"),
+        )
+        boot_chain_data: list[dict[str, Any]] = []
+        for component_name, artifact_name in boot_chain_specs:
+            component_path_value, component = component_path(identity, component_name)
+            if component_path_value not in names:
+                raise RuntimeError(
+                    f"{component_name} IPSW member is missing: {component_path_value}"
+                )
+            payload = archive.read(component_path_value)
+            hashes = hash_and_verify(payload, component, component_name)
+            boot_chain_data.append({
+                "component_name": component_name,
+                "ipsw_path": component_path_value,
+                "artifact": artifact_name,
+                "data": payload,
+                **hashes,
+            })
+
+        # iBoot is useful for investigating the runtime DRAM setup and the
+        # DeviceTree handoff. Keep every iBoot-named component actually present
+        # in this exact BuildIdentity, rather than guessing a filename.
+        iboot_index = 0
+        for component_name, component in identity.get("Manifest", {}).items():
+            if "iboot" not in component_name.lower():
+                continue
+            component_path_value = component.get("Info", {}).get("Path")
+            if not component_path_value or component_path_value not in names:
+                continue
+            payload = archive.read(component_path_value)
+            hashes = hash_and_verify(payload, component, component_name)
+            boot_chain_data.append({
+                "component_name": component_name,
+                "ipsw_path": component_path_value,
+                "artifact": f"d37ap-iboot-{iboot_index}.im4p",
+                "data": payload,
+                **hashes,
+            })
+            iboot_index += 1
+
     dt_hashes = hash_and_verify(device_tree, dt_component, "DeviceTree")
     kc_hashes = hash_and_verify(kernelcache, kc_component, "KernelCache")
 
@@ -349,6 +396,15 @@ def main() -> None:
             encoding="utf-8",
         )
 
+    artifacts = Path("artifacts")
+    artifacts.mkdir(exist_ok=True)
+    boot_chain_report = []
+    for item in boot_chain_data:
+        (artifacts / item["artifact"]).write_bytes(item["data"])
+        boot_chain_report.append({
+            key: value for key, value in item.items() if key != "data"
+        })
+
     report = {
         "device": PRODUCT_TYPE,
         "board_config": BOARD_CONFIG,
@@ -363,6 +419,7 @@ def main() -> None:
             **kc_hashes,
         },
         "secure_boot_component_inventory": secure_component_inventory,
+        "boot_chain_components": boot_chain_report,
         "selected_build_identity": {
             "index": identity_index,
             "product_type": identity.get("Info", {}).get("ProductType"),
