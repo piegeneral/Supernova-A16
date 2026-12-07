@@ -254,6 +254,7 @@ def main() -> None:
         # The regular and restore variants are distinct manifest components;
         # retain both so the emulator can be tested against the correct payload.
         boot_chain_specs = (
+            ("SEP", "d37ap-seprom.im4p"),
             ("Ap,SecurePageTableMonitor", "d37ap-sptm.im4p"),
             ("Ap,TrustedExecutionMonitor", "d37ap-txm.im4p"),
             ("Ap,RestoreSecurePageTableMonitor", "d37ap-restore-sptm.im4p"),
@@ -441,6 +442,27 @@ def main() -> None:
             key: value for key, value in item.items() if key != "data"
         })
 
+    # The T8120 machine's sep-rom property expects the decompressed SEP payload,
+    # not the surrounding IM4P container. Verify the container against the
+    # BuildManifest above, then extract its payload with the pinned ipsw parser.
+    seprom_payload = artifacts / "d37ap-seprom.bin"
+    subprocess.run(
+        [
+            "ipsw", "img4", "im4p", "extract",
+            str(artifacts / "d37ap-seprom.im4p"),
+            "--output", str(seprom_payload),
+        ],
+        check=True,
+    )
+    if not seprom_payload.is_file() or seprom_payload.stat().st_size == 0:
+        raise RuntimeError("SEP ROM payload extraction produced no data")
+    seprom_payload_report = {
+        "artifact": seprom_payload.name,
+        "size": seprom_payload.stat().st_size,
+        "sha256": hashlib.sha256(seprom_payload.read_bytes()).hexdigest(),
+        "derived_from_manifest_verified_component": "SEP",
+    }
+
     report = {
         "device": PRODUCT_TYPE,
         "board_config": BOARD_CONFIG,
@@ -456,6 +478,7 @@ def main() -> None:
         },
         "secure_boot_component_inventory": secure_component_inventory,
         "boot_chain_components": boot_chain_report,
+        "sep_rom_payload": seprom_payload_report,
         "boot_chain_verification_warnings": boot_chain_warnings,
         "selected_build_identity": {
             "index": identity_index,
