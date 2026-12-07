@@ -84,7 +84,7 @@ jobs:
           echo "T8120 machine and Apple A16 CPU model are registered in $BIN"
           echo "Starting a headless 6 GiB T8120 instance in DFU mode"
           printf 'quit\n' | "$BIN" -machine t8120,boot-mode=dfu -m 6G -S \
-            -display none -nodefaults -monitor stdio -serial none -no-reboot
+            -display none -monitor stdio -serial none -no-reboot
           echo "T8120 machine initialization smoke test passed"
           PATCHER="$(find build -type f -name 'inferno-fs-patcher' -print -quit)"
           test -n "$PATCHER"
