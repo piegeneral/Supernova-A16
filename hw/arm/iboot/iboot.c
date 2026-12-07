@@ -1869,14 +1869,14 @@ static void apple_iboot_load_images(AppleBootInfo* info, AppleIBootOS* os)
     }
 
     if (apple_boot_get_segment(os->kernel, "__DATA_SPTM") != NULL) {
-        if (!apple_iboot_read_image(info, "rspt", "DFU SPTM", NULL, PREBOOT_SPTM, &name, &data, &len)) {
+        if (!apple_iboot_read_image(info, "rspt", "DFU SPTM", info->sptm_filename, PREBOOT_SPTM, &name, &data, &len)) {
             error_setg(&error_fatal, "This kernelcache needs SPTM and TXM");
             return;
         }
         os->sptm = apple_boot_load_monitor_data(name, data, len, "sptm", "rspt");
         if (info->patch_virt) { ck_patch_virt_monitor(os->sptm); }
 
-        if (!apple_iboot_read_image(info, "rtrx", "DFU TXM", NULL, PREBOOT_TXM, &name, &data, &len)) {
+        if (!apple_iboot_read_image(info, "rtrx", "DFU TXM", info->txm_filename, PREBOOT_TXM, &name, &data, &len)) {
             error_setg(&error_fatal, "This kernelcache needs SPTM and TXM");
             return;
         }
