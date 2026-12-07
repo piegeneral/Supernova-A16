@@ -1724,6 +1724,8 @@ static void t8030_set_kernel_patches(Object* obj, const char* value, Error** err
 PROP_GETTER_SETTER(bool, force_dfu);
 PROP_BOOT_STR_GETTER_SETTER(seprom_filename);
 PROP_BOOT_STR_GETTER_SETTER(securerom_filename);
+PROP_BOOT_STR_GETTER_SETTER(sptm_filename);
+PROP_BOOT_STR_GETTER_SETTER(txm_filename);
 PROP_STR_GETTER_SETTER(usb_uplink_addr);
 PROP_GETTER_SETTER(int, usb_uplink_type);
 PROP_VISIT_GETTER_SETTER(uint32, usb_uplink_compression_limit);
@@ -1757,6 +1759,10 @@ static void t8030_class_init(ObjectClass* klass, const void* data)
     object_class_property_set_description(klass, "sep-rom", "SEP ROM");
     object_class_property_add_str(klass, "securerom", t8030_get_securerom_filename, t8030_set_securerom_filename);
     object_class_property_set_description(klass, "securerom", "SecureROM");
+    object_class_property_add_str(klass, "sptm", t8030_get_sptm_filename, t8030_set_sptm_filename);
+    object_class_property_set_description(klass, "sptm", "Secure Page Table Monitor image");
+    object_class_property_add_str(klass, "txm", t8030_get_txm_filename, t8030_set_txm_filename);
+    object_class_property_set_description(klass, "txm", "Trusted Execution Monitor image");
     oprop = object_class_property_add_str(klass, "boot-mode", t8030_get_boot_mode, t8030_set_boot_mode);
     object_property_set_default_str(oprop, "auto");
     object_class_property_set_description(klass, "boot-mode", "Boot Mode");
