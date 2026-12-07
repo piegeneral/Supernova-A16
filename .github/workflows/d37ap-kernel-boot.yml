@@ -62,7 +62,7 @@ jobs:
           xmake f -p linux -a x86_64 --wxwidgets=n --blkio=n -y
           xmake -y
 
-      - name: Verify direct SPTM and TXM inputs
+      - name: Verify SEP, SPTM, and TXM boot inputs
         run: |
           BIN="$(find build -type f -name 'inferno-aarch64' -print -quit)"
           test -n "$BIN"
