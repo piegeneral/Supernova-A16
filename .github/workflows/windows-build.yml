@@ -85,8 +85,38 @@ jobs:
           "$BIN" -cpu help | grep -q 'apple-a16-cpu'
           echo "T8120 machine and Apple A16 CPU model are registered in $BIN"
           echo "Starting a headless 6 GiB T8120 instance in DFU mode"
-          printf 'quit\n' | "$BIN" -machine t8120,boot-mode=dfu -m 6G -S \
-            -display none -monitor stdio -serial none -no-reboot
+          python - "$BIN" <<'PY'
+          import subprocess
+          import sys
+          import time
+
+          command = [
+              sys.argv[1], "-machine", "t8120,boot-mode=dfu", "-m", "6G", "-S",
+              "-display", "none", "-monitor", "none", "-serial", "none", "-no-reboot",
+          ]
+          process = subprocess.Popen(
+              command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
+          )
+          try:
+              time.sleep(5)
+              status = process.poll()
+              if status is not None:
+                  output, _ = process.communicate()
+                  print(output)
+                  raise SystemExit(f"T8120 initialization exited early with status {status}")
+              print("T8120 machine remained running for the 5-second initialization probe")
+          finally:
+              if process.poll() is None:
+                  process.terminate()
+                  try:
+                      process.wait(timeout=5)
+                  except subprocess.TimeoutExpired:
+                      process.kill()
+                      process.wait()
+              output, _ = process.communicate()
+              if output:
+                  print(output)
+          PY
           echo "T8120 machine initialization smoke test passed"
           PATCHER="$(find build -type f -name 'inferno-fs-patcher.exe' -print -quit)"
           test -n "$PATCHER"
