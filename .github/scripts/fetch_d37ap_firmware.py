@@ -260,6 +260,11 @@ def main() -> None:
             ("Ap,RestoreTrustedExecutionMonitor", "d37ap-restore-txm.im4p"),
         )
         boot_chain_data: list[dict[str, Any]] = []
+        boot_chain_warnings: list[dict[str, str]] = []
+        optional_restore_components = {
+            "Ap,RestoreSecurePageTableMonitor",
+            "Ap,RestoreTrustedExecutionMonitor",
+        }
         for component_name, artifact_name in boot_chain_specs:
             component_path_value, component = component_path(identity, component_name)
             if component_path_value not in names:
@@ -267,7 +272,24 @@ def main() -> None:
                     f"{component_name} IPSW member is missing: {component_path_value}"
                 )
             payload = archive.read(component_path_value)
-            hashes = hash_and_verify(payload, component, component_name)
+            try:
+                hashes = hash_and_verify(payload, component, component_name)
+            except RuntimeError as error:
+                # Restore-only firmware is not used by the normal iOS boot
+                # path. Keep its manifest inventory and the exact verification
+                # failure, but do not let it block the verified regular SPTM
+                # and TXM images required by the kernel boot probe.
+                if component_name not in optional_restore_components:
+                    raise
+                warning = {
+                    "component_name": component_name,
+                    "ipsw_path": component_path_value,
+                    "verification_status": "failed_optional_restore_component",
+                    "error": str(error),
+                }
+                boot_chain_warnings.append(warning)
+                print(f"WARNING: optional restore firmware was not accepted: {warning}")
+                continue
             boot_chain_data.append({
                 "component_name": component_name,
                 "ipsw_path": component_path_value,
@@ -287,7 +309,21 @@ def main() -> None:
             if not component_path_value or component_path_value not in names:
                 continue
             payload = archive.read(component_path_value)
-            hashes = hash_and_verify(payload, component, component_name)
+            try:
+                hashes = hash_and_verify(payload, component, component_name)
+            except RuntimeError as error:
+                # iBoot is retained only for supplemental memory-handoff
+                # research. A personalization/digest mismatch must be visible,
+                # but must not weaken verification of the required boot inputs.
+                warning = {
+                    "component_name": component_name,
+                    "ipsw_path": component_path_value,
+                    "verification_status": "failed_optional_iboot_component",
+                    "error": str(error),
+                }
+                boot_chain_warnings.append(warning)
+                print(f"WARNING: optional iBoot analysis input was not accepted: {warning}")
+                continue
             boot_chain_data.append({
                 "component_name": component_name,
                 "ipsw_path": component_path_value,
@@ -420,6 +456,7 @@ def main() -> None:
         },
         "secure_boot_component_inventory": secure_component_inventory,
         "boot_chain_components": boot_chain_report,
+        "boot_chain_verification_warnings": boot_chain_warnings,
         "selected_build_identity": {
             "index": identity_index,
             "product_type": identity.get("Info", {}).get("ProductType"),
