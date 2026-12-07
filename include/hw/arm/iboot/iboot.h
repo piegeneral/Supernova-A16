@@ -107,6 +107,8 @@ typedef struct
     char*          securerom_filename;
     char*          seprom_filename;
     char*          trustcache_filename;
+    char*          sptm_filename;
+    char*          txm_filename;
     bool           kaslr_off;
     AppleBootMode  boot_mode;
     KernelPatchset kernel_patchset;
