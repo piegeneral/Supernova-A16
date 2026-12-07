@@ -42,7 +42,7 @@ jobs:
             libslirp-dev libfdt-dev libzstd-dev liblz4-dev liblzo2-dev \
             libbz2-dev libcurl4-openssl-dev libgmp-dev nettle-dev \
             libtasn1-6-dev libusb-1.0-0-dev libaio-dev liburing-dev \
-            libcap-ng-dev libattr1-dev libncurses-dev libgtk-3-dev libsdl2-dev
+            libcap-ng-dev libattr1-dev libncurses-dev libgtk-3-dev libsdl2-dev socat
 
       - name: Build and install Apple's LZFSE library
         run: |
@@ -75,7 +75,7 @@ jobs:
           test -s artifacts/d37ap-sptm.im4p
           test -s artifacts/d37ap-txm.im4p
 
-      - name: Run headless D37AP early-kernel boot probe
+      - name: Run D37AP boot probe with UART and display capture
         shell: bash
         run: |
           set +e
@@ -85,9 +85,33 @@ jobs:
             -m 6G \
             -kernel artifacts/d37ap-kernelcache.release.iphone15b \
             -dtb artifacts/d37ap-devicetree.im4p \
-            -display none -monitor none \
+            -display vnc=127.0.0.1:1 \
+            -monitor unix:/tmp/supernova-qemu-monitor.sock,server=on,wait=off \
             -serial file:artifacts/d37ap-early-uart.log \
-            -no-reboot > artifacts/d37ap-qemu-console.log 2>&1
+            -no-reboot > artifacts/d37ap-qemu-console.log 2>&1 &
+          qemu_pid=$!
+
+          # Capture the emulated panel if QEMU reaches display initialization.
+          # This probe has no APFS system volume attached, so a screenshot is
+          # display/boot evidence only and must never be labelled SpringBoard.
+          for attempt in $(seq 1 60); do
+            if [ -S /tmp/supernova-qemu-monitor.sock ]; then
+              break
+            fi
+            if ! kill -0 "$qemu_pid" 2>/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+
+          if [ -S /tmp/supernova-qemu-monitor.sock ]; then
+            printf 'screendump artifacts/d37ap-display-capture.ppm\n' | socat - UNIX-CONNECT:/tmp/supernova-qemu-monitor.sock
+            sleep 2
+          else
+            echo "QEMU monitor socket was not created; no display capture is available."
+          fi
+
+          wait "$qemu_pid"
           status=$?
           echo "$status" > artifacts/d37ap-qemu-exit-status.txt
           echo "QEMU exit status: $status (124 means the 180-second observation window elapsed)"
@@ -99,6 +123,11 @@ jobs:
             wc -c artifacts/d37ap-early-uart.log
           else
             echo "No UART output file was created."
+          fi
+          if [ -f artifacts/d37ap-display-capture.ppm ]; then
+            file artifacts/d37ap-display-capture.ppm
+          else
+            echo "No display capture was produced."
           fi
 
       - name: Upload early boot diagnostics
