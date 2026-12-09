@@ -12,6 +12,7 @@ on:
       - ".github/scripts/extract_d37ap_kernel_ram_clues.py"
       - ".github/scripts/audit_d37ap_iboot_compat.py"
       - ".github/scripts/audit_d37ap_secure_firmware.py"
+      - "hw/arm/iboot/iboot.c"
       - ".github/workflows/d37ap-firmware.yml"
       - ".github/workflows/d37ap-kernel-boot.yml"
 
