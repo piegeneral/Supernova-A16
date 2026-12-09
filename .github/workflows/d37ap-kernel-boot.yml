@@ -52,6 +52,21 @@ jobs:
           test -f /usr/local/include/lzfse.h
           test -f /usr/local/lib/liblzfse.a
 
+      - name: Build and install Nettle 3.10.2
+        run: |
+          curl -fsSLo /tmp/nettle-3.10.2.tar.gz https://ftp.gnu.org/gnu/nettle/nettle-3.10.2.tar.gz
+          echo "fe9ff51cb1f2abb5e65a6b8c10a92da0ab5ab6eaf26e7fc2b675c45f1fb519b5  /tmp/nettle-3.10.2.tar.gz" | sha256sum --check
+          tar -xzf /tmp/nettle-3.10.2.tar.gz -C /tmp
+          cd /tmp/nettle-3.10.2
+          ./configure --prefix=/usr/local --disable-static
+          make -j2
+          sudo make install
+          echo "PKG_CONFIG_PATH=/usr/local/lib/pkgconfig:${PKG_CONFIG_PATH:-}" >> "$GITHUB_ENV"
+          sudo ldconfig
+          export PKG_CONFIG_PATH="/usr/local/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+          test "$(pkg-config --modversion nettle)" = "3.10.2"
+          test "$(pkg-config --modversion hogweed)" = "3.10.2"
+
       - name: Install XMake
         uses: xmake-io/github-action-setup-xmake@v1
         with:
