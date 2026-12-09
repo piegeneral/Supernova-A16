@@ -1,37 +1,32 @@
-# Piegeneral Supernova-A16 ![GitHub Actions Workflow Status](https://img.shields.io/github/actions/workflow/status/ChefKissInc/Inferno/build.yaml?style=for-the-badge) ![Written by humans.
+# Supernova-A16
 
-Cross-platform Apple ARM device emulation, based on very heavily-modified QEMU code.
+![GitHub Actions Workflow Status](https://img.shields.io/github/actions/workflow/status/piegeneral/Supernova-A16/build.yaml?style=for-the-badge)
 
-> [!CAUTION]
-> Please consider donating/tipping to help continue the project's development,
-> keeping it free and open-source. well this is a fork so go to the real one this fork doesn't need money
->
-> https://chefkiss.dev/donate/
+**Experimental Apple A16 / iPhone 15 emulation research project.**
 
-## More info and usage
+Supernova-A16 is an experimental effort to develop Apple A16 platform support and investigate the boot path needed for genuine iPhone 15 software. It is based on heavily modified QEMU code and related Apple-platform emulation work.
 
-Please see [here](https://chefkiss.dev/applehax/inferno/) for more information about the project and how to use it.
+The project is a work in progress. Successful compilation or emulator startup does not mean that the iPhone 15 firmware, XNU kernel, or SpringBoard has booted. Hardware support and boot functionality must be verified through actual tests.
 
-## Legal Disclaimers
+## Project goals
 
-“ChefKiss Inferno” is provided "as is", without warranty of any kind, express or implied, including but not limited to the warranties of merchantability, fitness for a particular purpose and noninfringement.
+- Improve Apple A16 (T8120) platform support.
+- Use verified iPhone 15 (D37AP) firmware and device-tree information where available.
+- Develop and test the early boot path, including useful serial/UART diagnostics.
+- Work toward a genuine iOS kernel boot and, ultimately, SpringBoard.
 
-By using this software, you acknowledge that you are solely responsible for how you use it. The “ChefKiss Inferno” project team is not responsible for any damage, legal issues, data loss, or other consequences arising from its use.
+## Credits and acknowledgements
 
-This project is intended for lawful purposes only. Users are responsible for complying with all applicable laws, licenses, and agreements, including copyright, trademark, and End User License Agreements (EULAs).
+Supernova-A16 builds on prior open-source work, including the QEMU project and the Apple-platform emulation work contributed by the **ChefKiss Inferno** developers. Their work provided an important starting point for this project. We thank the original authors and contributors.
 
-The “ChefKiss Inferno” project team does not condone or support piracy, copyright infringement, or any illegal activity.
+Supernova-A16 is an independent derivative project. It is not the ChefKiss Inferno project, and the ChefKiss Inferno developers are not responsible for Supernova-A16 or its changes. Please retain the applicable upstream copyright notices and license terms when using or redistributing covered code.
 
-This derivative project (“ChefKiss Inferno”) is licensed under the GNU General Public License, version 3, with our own code licensed under the GNU Affero General Public License, version 3. See `LICENSE` for details.
+## Licensing and legal notices
 
-This was done due to other entities shadowing the project with proprietary, paid solutions based mostly verbatim on this project.
+Supernova-A16 contains code derived from projects with their own licenses and copyright holders. The applicable license for each component and the notices included with that component continue to apply. See [LICENSE](./LICENSE) and the relevant source-file notices for details.
 
-The parts of QEMU which are licensed under the "version 2 or later" clause retain their original license restrictions and copyright holders.
+QEMU is a project associated with its own authors and contributors; QEMU and its developers are not affiliated with Supernova-A16.
 
-The parts that are not will be removed in subsequent commits, you may explicitly contact us for early/faster removal of your code if desired.
+Apple and iPhone are trademarks of Apple Inc. Apple is not affiliated with, does not endorse, and has not approved Supernova-A16.
 
-Restrictions apply for the branding of the “ChefKiss Inferno” project, see [here](./ui/icons/CKBrandingNotice.md).
-
-QEMU is a copyright and trademark of Fabrice Bellard. QEMU, Fabrice Bellard, and the QEMU developers are unaffiliated with this project.
-
-Apple, Inc. is unaffiliated with this project. 
+This software is provided "as is", without warranty of any kind. Users are responsible for complying with applicable laws, licenses, and agreements when using or modifying it.
