@@ -15,6 +15,7 @@ from typing import Any
 TREE = Path("artifacts/d37ap-devicetree.json")
 IBOOT = Path("hw/arm/iboot/iboot.c")
 OUT = Path("artifacts/d37ap-iboot-compatible-audit.json")
+REQUIRED_D37AP_COMPATIBLES = {"arm-io,t8120", "aic,2"}
 
 
 def children(node: dict[str, Any]):
@@ -72,6 +73,7 @@ def main() -> None:
         else:
             missing.append(item)
 
+    required_missing = sorted(REQUIRED_D37AP_COMPATIBLES - {item["compatible"] for item in supported})
     report = {
         "device": "iPhone15,4",
         "board": "D37AP",
@@ -81,7 +83,9 @@ def main() -> None:
         "unmatched_compatible_count": len(missing),
         "matched": supported,
         "unmatched": missing,
-        "status": "diagnostic_only_manual_hardware_review_required",
+        "required_d37ap_compatibles": sorted(REQUIRED_D37AP_COMPATIBLES),
+        "required_d37ap_compatibles_missing": required_missing,
+        "status": "failed_required_d37ap_nodes_not_preserved" if required_missing else "passed_required_d37ap_nodes_preserved_with_other_compatibles_diagnostic_only",
         "warning": (
             "An unmatched compatible is a candidate for review, not proof that "
             "the corresponding device is required or implemented. Do not add "
@@ -89,11 +93,14 @@ def main() -> None:
         ),
     }
     OUT.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    if required_missing:
+        raise SystemExit("D37AP iBoot whitelist drops required parent/controller compatibles: " + ", ".join(required_missing))
     print(json.dumps({
         "unique_compatible_count": report["unique_compatible_count"],
         "matched_compatible_count": report["matched_compatible_count"],
         "unmatched_compatible_count": report["unmatched_compatible_count"],
         "output": str(OUT),
+        "required_d37ap_compatibles_missing": required_missing,
         "status": report["status"],
     }, indent=2))
 
