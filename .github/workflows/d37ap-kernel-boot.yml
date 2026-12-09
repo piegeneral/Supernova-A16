@@ -90,6 +90,16 @@ jobs:
           test -s artifacts/d37ap-sptm.im4p
           test -s artifacts/d37ap-txm.im4p
 
+      - name: Create SEP EEPROM and SSC backing stores
+        run: |
+          # SEP expects PFLASH index 0 (64 KiB EEPROM) and index 1 (SSC store).
+          # These zero-initialized stores are test scaffolding, not device-provisioned data.
+          truncate -s 64K artifacts/d37ap-sep-eeprom.raw
+          # SSC_STORE_SIZE = (0x100 * 0x40 * 4) + (0x49 * 0x20) = 0x10920.
+          truncate -s 0x10920 artifacts/d37ap-sep-ssc.raw
+          test "$(stat -c %s artifacts/d37ap-sep-eeprom.raw)" -eq 65536
+          test "$(stat -c %s artifacts/d37ap-sep-ssc.raw)" -eq 67872
+
       - name: Run D37AP boot probe with UART and display capture
         shell: bash
         run: |
@@ -97,6 +107,8 @@ jobs:
           BIN="$(find build -type f -name 'inferno-aarch64' -print -quit)"
           timeout 180s "$BIN" \
             -machine "t8120,boot-mode=auto,sep-rom=artifacts/d37ap-seprom.bin,sptm=artifacts/d37ap-sptm.im4p,txm=artifacts/d37ap-txm.im4p" \
+            -drive if=pflash,index=0,format=raw,file=artifacts/d37ap-sep-eeprom.raw \
+            -drive if=pflash,index=1,format=raw,file=artifacts/d37ap-sep-ssc.raw \
             -m 6G \
             -kernel artifacts/d37ap-kernelcache.release.iphone15b \
             -dtb artifacts/d37ap-devicetree.im4p \
