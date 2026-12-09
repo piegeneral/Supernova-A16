@@ -177,12 +177,14 @@ static const char* KEEP_COMP[] = {
     // "audio-control,cs42l77\0$",
     "aes,s8000\0$",
     "aic,1\0$",
+    "aic,2\0$", // D37AP T8120 uses the AIC v2 compatible; driver reports AIC_VERSION 2.
     "apcie-bridge\0$",
     "apple,lightning\0ARM,v8\0$",
     "apple,thunder\0ARM,v8\0$",
     "apple,twister\0ARM,v8\0$",
     "arm-io,s8000\0$",
     "arm-io,t8030\0$",
+    "arm-io,t8120\0$", // Preserve the D37AP Arm-IO parent so supported child devices survive filtering.
     "atc-phy,t8030\0atc-phy,t8027\0$",
     "backlight\0$",
     "backlight,lm3539\0$",
