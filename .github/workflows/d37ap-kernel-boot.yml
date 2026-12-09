@@ -99,6 +99,10 @@ jobs:
           truncate -s 67872 artifacts/d37ap-sep-ssc.raw
           test "$(stat -c %s artifacts/d37ap-sep-eeprom.raw)" -eq 65536
           test "$(stat -c %s artifacts/d37ap-sep-ssc.raw)" -eq 67872
+          # iBoot resolves the Apple NVRAM namespace at peripheral/nvram.
+          # Supply a small writable backing store; the emulator initializes an empty bank.
+          truncate -s 8192 artifacts/d37ap-nvram.raw
+          test "$(stat -c %s artifacts/d37ap-nvram.raw)" -eq 8192
 
       - name: Run D37AP boot probe with UART and display capture
         shell: bash
@@ -109,6 +113,8 @@ jobs:
             -machine "t8120,boot-mode=auto,sep-rom=artifacts/d37ap-seprom.bin,sptm=artifacts/d37ap-sptm.im4p,txm=artifacts/d37ap-txm.im4p" \
             -drive if=pflash,index=0,format=raw,file=artifacts/d37ap-sep-eeprom.raw \
             -drive if=pflash,index=1,format=raw,file=artifacts/d37ap-sep-ssc.raw \
+            -drive if=none,id=nvram,format=raw,file=artifacts/d37ap-nvram.raw \
+            -device apple-nvram,id=nvram,drive=nvram \
             -m 6G \
             -kernel artifacts/d37ap-kernelcache.release.iphone15b \
             -dtb artifacts/d37ap-devicetree.im4p \
