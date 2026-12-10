@@ -102,9 +102,24 @@ jobs:
           $relativeExe = [System.IO.Path]::GetRelativePath($buildRoot, $exe.FullName).Replace("/", "\")
           New-Item -ItemType Directory -Force -Path dist | Out-Null
 
-          choco install innosetup --yes --no-progress
-          $iscc = Join-Path ([Environment]::GetEnvironmentVariable("ProgramFiles(x86)")) "Inno Setup 6\ISCC.exe"
-          if (-not (Test-Path $iscc)) { throw "Inno Setup compiler was not found at $iscc" }
+          $programFilesX86 = [Environment]::GetEnvironmentVariable('ProgramFiles(x86)')
+          $isccCandidates = @(
+            (Join-Path $programFilesX86 'Inno Setup 6\ISCC.exe'),
+            (Join-Path $env:ProgramFiles 'Inno Setup 6\ISCC.exe'),
+            (Join-Path $env:ChocolateyInstall 'lib\innosetup\tools\ISCC.exe')
+          ) | Where-Object { $_ -and (Test-Path $_) }
+          $iscc = $isccCandidates | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { throw "Chocolatey could not install Inno Setup (exit $LASTEXITCODE)" }
+            $isccCandidates = @(
+              (Join-Path $programFilesX86 'Inno Setup 6\ISCC.exe'),
+              (Join-Path $env:ProgramFiles 'Inno Setup 6\ISCC.exe'),
+              (Join-Path $env:ChocolateyInstall 'lib\innosetup\tools\ISCC.exe')
+            ) | Where-Object { $_ -and (Test-Path $_) }
+            $iscc = $isccCandidates | Select-Object -First 1
+          }
+          if (-not $iscc) { throw "Inno Setup compiler ISCC.exe was not found in the standard install locations" }
 
           $iss = @"
           [Setup]
