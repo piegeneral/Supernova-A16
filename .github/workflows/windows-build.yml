@@ -140,7 +140,7 @@ jobs:
       - name: Publish direct EXE download on GitHub Releases
         shell: pwsh
         env:
-          GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $ErrorActionPreference = "Stop"
           gh release view windows-latest --repo $env:GITHUB_REPOSITORY *> $null
