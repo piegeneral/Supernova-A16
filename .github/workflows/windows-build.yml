@@ -90,3 +90,11 @@ jobs:
           test -n "$PATCHER"
           "$PATCHER" --help
           echo "Windows filesystem patcher executable is available: $PATCHER"
+
+      - name: Upload Windows build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: supernova-a16-windows-x86_64
+          path: build/
+          if-no-files-found: error
+          retention-days: 14
