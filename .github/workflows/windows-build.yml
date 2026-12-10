@@ -30,37 +30,37 @@ jobs:
       - name: Set up MSYS2 MinGW64
         uses: msys2/setup-msys2@v2
         with:
-          msystem: MINGW64
+          msystem: UCRT64
           update: true
           install: >-
             base-devel
             git
-            mingw-w64-x86_64-toolchain
-            mingw-w64-x86_64-pkgconf
-            mingw-w64-x86_64-python
-            mingw-w64-x86_64-ninja
-            mingw-w64-x86_64-cmake
-            mingw-w64-x86_64-glib2
-            mingw-w64-x86_64-zlib
-            mingw-w64-x86_64-nettle
-            mingw-w64-x86_64-libtasn1
-            mingw-w64-x86_64-lz4
-            mingw-w64-x86_64-gnutls
-            mingw-w64-x86_64-libpng
-            mingw-w64-x86_64-libssh
-            mingw-w64-x86_64-lzo2
-            mingw-w64-x86_64-bzip2
-            mingw-w64-x86_64-libjpeg-turbo
-            mingw-w64-x86_64-SDL2
-            mingw-w64-x86_64-wxwidgets3.2-msw
+            mingw-w64-ucrt-x86_64-toolchain
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-python
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-glib2
+            mingw-w64-ucrt-x86_64-zlib
+            mingw-w64-ucrt-x86_64-nettle
+            mingw-w64-ucrt-x86_64-libtasn1
+            mingw-w64-ucrt-x86_64-lz4
+            mingw-w64-ucrt-x86_64-gnutls
+            mingw-w64-ucrt-x86_64-libpng
+            mingw-w64-ucrt-x86_64-libssh
+            mingw-w64-ucrt-x86_64-lzo2
+            mingw-w64-ucrt-x86_64-bzip2
+            mingw-w64-ucrt-x86_64-libjpeg-turbo
+            mingw-w64-ucrt-x86_64-SDL2
+            mingw-w64-ucrt-x86_64-wxwidgets3.2-msw
 
       - name: Build and install Apple's LZFSE library
         run: |
           git clone --depth 1 https://github.com/lzfse/lzfse.git /tmp/lzfse
           make -C /tmp/lzfse -j2
-          make -C /tmp/lzfse install INSTALL_PREFIX=/mingw64
-          test -f /mingw64/include/lzfse.h
-          test -f /mingw64/lib/liblzfse.a
+          make -C /tmp/lzfse install INSTALL_PREFIX=/ucrt64
+          test -f /ucrt64/include/lzfse.h
+          test -f /ucrt64/lib/liblzfse.a
 
       - name: Install XMake
         uses: xmake-io/github-action-setup-xmake@v1
@@ -72,7 +72,7 @@ jobs:
           XMAKE="$(cygpath -u "$RUNNER_TOOL_CACHE")/xmake/3.0.0/x64/xmake.exe"
           test -f "$XMAKE"
           wx-config --query-toolkit | grep -q 'msw'
-          "$XMAKE" f -p mingw -a x86_64 --wxwidgets=y --wxconfig=/mingw64/bin/wx-config --hvf=n --kvm=n --whpx=n --slirp=n --libusb=n --curl=n -y
+          "$XMAKE" f -p mingw -a x86_64 --wxwidgets=y --wxconfig=/ucrt64/bin/wx-config --hvf=n --kvm=n --whpx=n --slirp=n --libusb=n --curl=n -y
 
       - name: Compile emulator and filesystem patcher
         run: |
