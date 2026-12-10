@@ -103,8 +103,12 @@ jobs:
           if (-not $bin) { throw "CLI emulator executable was not found" }
           $stdout = Join-Path $env:RUNNER_TEMP "supernova-smoke.stdout.log"
           $stderr = Join-Path $env:RUNNER_TEMP "supernova-smoke.stderr.log"
+          $nvram = Join-Path $env:RUNNER_TEMP "supernova-smoke-nvram.raw"
+          $stream = [System.IO.File]::Open($nvram, [System.IO.FileMode]::Create, [System.IO.FileAccess]::ReadWrite)
+          try { $stream.SetLength(8192) } finally { $stream.Dispose() }
           $process = Start-Process -FilePath $bin.FullName -ArgumentList @(
-            "-machine", "t8120", "-display", "none", "-S"
+            "-machine", "t8120", "-drive", "if=none,id=nvram,format=raw,file=$nvram",
+            "-device", "apple-nvram,id=nvram,drive=nvram", "-display", "none", "-S"
           ) -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
           if ($process.WaitForExit(20000)) {
             if (Test-Path $stdout) { Get-Content $stdout }
