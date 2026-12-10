@@ -192,10 +192,6 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $ErrorActionPreference = "Stop"
-          gh release view windows-latest --repo $env:GITHUB_REPOSITORY *> $null
-          if ($LASTEXITCODE -ne 0) {
-            gh release create windows-latest dist\Supernova-A16-Setup.exe --repo $env:GITHUB_REPOSITORY --title "Supernova-A16 for Windows (latest)" --notes "Direct Windows installer generated from master. Download Supernova-A16-Setup.exe and run it." --prerelease
-          } else {
-            gh release upload windows-latest dist\Supernova-A16-Setup.exe --repo $env:GITHUB_REPOSITORY --clobber
-          }
-          if ($LASTEXITCODE -ne 0) { throw "Publishing the Windows installer release asset failed" }
+          $tag = "windows-build-$env:GITHUB_RUN_NUMBER"
+          gh release create $tag dist\Supernova-A16-Setup.exe --repo $env:GITHUB_REPOSITORY --title "Supernova-A16 for Windows (build #$env:GITHUB_RUN_NUMBER)" --notes "Separate Windows installer release generated from master commit $env:GITHUB_SHA. This is a Windows build release; it does not claim iOS kernel or SpringBoard boot support."
+          if ($LASTEXITCODE -ne 0) { throw "Creating the separate Windows installer release failed" }
