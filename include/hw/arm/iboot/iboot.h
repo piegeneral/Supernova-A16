@@ -21,7 +21,9 @@
 #pragma once
 
 // #define ENABLE_BASEBAND
-#define ENABLE_DATA_ENCRYPTION
+// Keep data encryption disabled until the T8120 simulated SEP supports it.
+// Enabling this currently prevents the no-SEP-ROM startup path from initializing.
+// #define ENABLE_DATA_ENCRYPTION
 
 #include "qemu/osdep.h"
 #include "exec/hwaddr.h"
