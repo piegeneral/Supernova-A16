@@ -91,10 +91,62 @@ jobs:
           "$PATCHER" --help
           echo "Windows filesystem patcher executable is available: $PATCHER"
 
-      - name: Upload Windows build artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: supernova-a16-windows-x86_64
-          path: build/
-          if-no-files-found: error
-          retention-days: 14
+      - name: Build single-file Windows installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $exe = Get-ChildItem -Path build -Recurse -File -Filter "inferno-aarch64.exe" | Select-Object -First 1
+          if (-not $exe) { throw "inferno-aarch64.exe was not found under build/" }
+
+          $buildRoot = (Resolve-Path build).Path
+          $relativeExe = [System.IO.Path]::GetRelativePath($buildRoot, $exe.FullName).Replace("/", "\")
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+
+          choco install innosetup --yes --no-progress
+          $iscc = "$env:ProgramFiles(x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { throw "Inno Setup compiler was not found at $iscc" }
+
+          $iss = @"
+          [Setup]
+          AppId={{A16-SUPERNOVA-INFERNO-WINDOWS}}
+          AppName=Supernova-A16
+          AppVersion=1.0.$env:GITHUB_RUN_NUMBER
+          AppPublisher=Supernova-A16
+          DefaultDirName={autopf}\Supernova-A16
+          DefaultGroupName=Supernova-A16
+          OutputDir=dist
+          OutputBaseFilename=Supernova-A16-Setup
+          Compression=lzma2
+          SolidCompression=yes
+          ArchitecturesInstallIn64BitMode=x64
+          PrivilegesRequired=admin
+          Uninstallable=yes
+
+          [Files]
+          Source: "build\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+          [Icons]
+          Name: "{autoprograms}\Supernova-A16"; Filename: "{app}\$relativeExe"
+          Name: "{autodesktop}\Supernova-A16"; Filename: "{app}\$relativeExe"
+
+          [Run]
+          Filename: "{app}\$relativeExe"; Description: "Launch Supernova-A16"; Flags: postinstall nowait skipifsilent
+          "@
+          Set-Content -Path dist\Supernova-A16-Setup.iss -Value $iss -Encoding UTF8
+          & $iscc /Qp dist\Supernova-A16-Setup.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed with exit code $LASTEXITCODE" }
+          if (-not (Test-Path dist\Supernova-A16-Setup.exe)) { throw "Installer EXE was not created" }
+
+      - name: Publish direct EXE download on GitHub Releases
+        shell: pwsh
+        env:
+          GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          gh release view windows-latest --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create windows-latest dist\Supernova-A16-Setup.exe --repo $env:GITHUB_REPOSITORY --title "Supernova-A16 for Windows (latest)" --notes "Direct Windows installer generated from master. Download Supernova-A16-Setup.exe and run it." --prerelease
+          } else {
+            gh release upload windows-latest dist\Supernova-A16-Setup.exe --repo $env:GITHUB_REPOSITORY --clobber
+          }
+          if ($LASTEXITCODE -ne 0) { throw "Publishing the Windows installer release asset failed" }
