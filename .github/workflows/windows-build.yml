@@ -104,7 +104,7 @@ jobs:
           $stdout = Join-Path $env:RUNNER_TEMP "supernova-smoke.stdout.log"
           $stderr = Join-Path $env:RUNNER_TEMP "supernova-smoke.stderr.log"
           $process = Start-Process -FilePath $bin.FullName -ArgumentList @(
-            "-machine", "t8120", "-display", "none", "-S", "-nodefaults"
+            "-machine", "t8120", "-display", "none", "-S"
           ) -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
           if ($process.WaitForExit(20000)) {
             if (Test-Path $stdout) { Get-Content $stdout }
