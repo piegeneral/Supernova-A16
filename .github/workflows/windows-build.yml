@@ -165,11 +165,11 @@ jobs:
           Source: "$buildRoot\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
           [Icons]
-          Name: "{autoprograms}\Supernova-A16"; Filename: "{app}\$relativeExe"
-          Name: "{autodesktop}\Supernova-A16"; Filename: "{app}\$relativeExe"
+          Name: "{autoprograms}\Supernova-A16"; Filename: "{app}\$relativeExe"; Parameters: "-machine t8120"
+          Name: "{autodesktop}\Supernova-A16"; Filename: "{app}\$relativeExe"; Parameters: "-machine t8120"
 
           [Run]
-          Filename: "{app}\$relativeExe"; Description: "Launch Supernova-A16"; Flags: postinstall nowait skipifsilent
+          Filename: "{app}\$relativeExe"; Parameters: "-machine t8120"; Description: "Launch Supernova-A16"; Flags: postinstall nowait skipifsilent
           "@
           Set-Content -Path dist\Supernova-A16-Setup.iss -Value $iss -Encoding UTF8
           & $iscc dist\Supernova-A16-Setup.iss
