@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 # Keep one active run and one latest pending run per ref. Older pending pushes
 # are superseded without cancelling a build already using a runner.
@@ -138,7 +138,7 @@ jobs:
           Uninstallable=yes
 
           [Files]
-          Source: "build\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+          Source: "$buildRoot\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
           [Icons]
           Name: "{autoprograms}\Supernova-A16"; Filename: "{app}\$relativeExe"
@@ -153,6 +153,7 @@ jobs:
           if (-not (Test-Path dist\Supernova-A16-Setup.exe)) { throw "Installer EXE was not created" }
 
       - name: Publish direct EXE download on GitHub Releases
+        if: github.event_name != 'pull_request'
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
