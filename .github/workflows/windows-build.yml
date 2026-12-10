@@ -101,6 +101,7 @@ jobs:
           $buildRoot = (Resolve-Path build).Path
           $relativeExe = [System.IO.Path]::GetRelativePath($buildRoot, $exe.FullName).Replace("/", "\")
           New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $distRoot = (Resolve-Path dist).Path
 
           $programFilesX86 = [Environment]::GetEnvironmentVariable('ProgramFiles(x86)')
           $isccCandidates = @(
@@ -129,7 +130,7 @@ jobs:
           AppPublisher=Supernova-A16
           DefaultDirName={autopf}\Supernova-A16
           DefaultGroupName=Supernova-A16
-          OutputDir=dist
+          OutputDir=$distRoot
           OutputBaseFilename=Supernova-A16-Setup
           Compression=lzma2
           SolidCompression=yes
@@ -148,9 +149,14 @@ jobs:
           Filename: "{app}\$relativeExe"; Description: "Launch Supernova-A16"; Flags: postinstall nowait skipifsilent
           "@
           Set-Content -Path dist\Supernova-A16-Setup.iss -Value $iss -Encoding UTF8
-          & $iscc /Qp dist\Supernova-A16-Setup.iss
+          & $iscc dist\Supernova-A16-Setup.iss
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed with exit code $LASTEXITCODE" }
-          if (-not (Test-Path dist\Supernova-A16-Setup.exe)) { throw "Installer EXE was not created" }
+          $installer = Join-Path $distRoot "Supernova-A16-Setup.exe"
+          if (-not (Test-Path $installer -PathType Leaf)) {
+            Get-ChildItem -Path $distRoot -Recurse -File | Select-Object FullName, Length | Format-Table -AutoSize
+            throw "Installer EXE was not created at $installer"
+          }
+          Write-Host "Created installer: $installer"
 
       - name: Publish direct EXE download on GitHub Releases
         if: github.event_name != 'pull_request'
