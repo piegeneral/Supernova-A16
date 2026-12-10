@@ -185,6 +185,42 @@ jobs:
           }
           Write-Host "Created installer: $installer"
 
+      - name: Smoke-test installed Windows GUI
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $installer = (Resolve-Path dist\Supernova-A16-Setup.exe).Path
+          $installRoot = Join-Path $env:RUNNER_TEMP "Supernova-A16-installed"
+          $nvram = Join-Path $env:RUNNER_TEMP "supernova-gui-smoke-nvram.raw"
+          New-Item -ItemType Directory -Force -Path $installRoot | Out-Null
+
+          $install = Start-Process -FilePath $installer -ArgumentList @(
+            "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=$installRoot"
+          ) -Wait -PassThru
+          if ($install.ExitCode -ne 0) {
+            throw "Windows installer exited with code $($install.ExitCode)"
+          }
+
+          $gui = Get-ChildItem -Path $installRoot -Recurse -File -Filter "inferno-aarch64w.exe" | Select-Object -First 1
+          if (-not $gui) { throw "Installed wxWidgets GUI executable was not found" }
+
+          $stream = [System.IO.File]::Open($nvram, [System.IO.FileMode]::Create, [System.IO.FileAccess]::ReadWrite)
+          try { $stream.SetLength(8192) } finally { $stream.Dispose() }
+          $stdout = Join-Path $env:RUNNER_TEMP "supernova-gui.stdout.log"
+          $stderr = Join-Path $env:RUNNER_TEMP "supernova-gui.stderr.log"
+          $process = Start-Process -FilePath $gui.FullName -ArgumentList @(
+            "-machine", "t8120", "-drive", "if=none,id=nvram,format=raw,file=$nvram",
+            "-device", "apple-nvram,id=nvram,drive=nvram", "-display", "wxwidgets", "-S"
+          ) -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+
+          if ($process.WaitForExit(20000)) {
+            if (Test-Path $stdout) { Get-Content $stdout }
+            if (Test-Path $stderr) { Get-Content $stderr }
+            throw "Installed wxWidgets GUI exited before the 20-second startup window (exit code $($process.ExitCode))"
+          }
+          Stop-Process -Id $process.Id -Force
+          Write-Host "Installed Windows GUI initialized and remained running for 20 seconds."
+
       - name: Publish direct EXE download on GitHub Releases
         if: github.event_name != 'pull_request'
         shell: pwsh
