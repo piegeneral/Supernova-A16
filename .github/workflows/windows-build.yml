@@ -52,6 +52,7 @@ jobs:
             mingw-w64-x86_64-bzip2
             mingw-w64-x86_64-libjpeg-turbo
             mingw-w64-x86_64-SDL2
+            mingw-w64-x86_64-wxwidgets3.2-msw
 
       - name: Build and install Apple's LZFSE library
         run: |
@@ -70,7 +71,8 @@ jobs:
         run: |
           XMAKE="$(cygpath -u "$RUNNER_TOOL_CACHE")/xmake/3.0.0/x64/xmake.exe"
           test -f "$XMAKE"
-          "$XMAKE" f -p mingw -a x86_64 --wxwidgets=n --hvf=n --kvm=n --whpx=n --slirp=n --libusb=n --curl=n -y
+          wx-config --query-toolkit | grep -q 'msw'
+          "$XMAKE" f -p mingw -a x86_64 --wxwidgets=y --wxconfig=/mingw64/bin/wx-config --hvf=n --kvm=n --whpx=n --slirp=n --libusb=n --curl=n -y
 
       - name: Compile emulator and filesystem patcher
         run: |
@@ -84,19 +86,40 @@ jobs:
           "$BIN" -machine help | grep -q 't8120'
           "$BIN" -cpu help | grep -q 'apple-a16-cpu'
           echo "T8120 machine and Apple A16 CPU model are registered in $BIN"
-          # Runtime initialization requires the matching SEP ROM. The separate
-          # D37AP boot workflow supplies that verified firmware input.
+          GUI_BIN="$(find build -type f -name 'inferno-aarch64w.exe' -print -quit)"
+          test -n "$GUI_BIN"
+          "$GUI_BIN" -machine help | grep -q 't8120'
+          echo "Windows wxWidgets GUI executable is available: $GUI_BIN"
           PATCHER="$(find build -type f -name 'inferno-fs-patcher.exe' -print -quit)"
           test -n "$PATCHER"
           "$PATCHER" --help
           echo "Windows filesystem patcher executable is available: $PATCHER"
 
+      - name: Smoke-test T8120 machine initialization
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $bin = Get-ChildItem -Path build -Recurse -File -Filter "inferno-aarch64.exe" | Select-Object -First 1
+          if (-not $bin) { throw "CLI emulator executable was not found" }
+          $stdout = Join-Path $env:RUNNER_TEMP "supernova-smoke.stdout.log"
+          $stderr = Join-Path $env:RUNNER_TEMP "supernova-smoke.stderr.log"
+          $process = Start-Process -FilePath $bin.FullName -ArgumentList @(
+            "-machine", "t8120", "-display", "none", "-S", "-nodefaults"
+          ) -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          if ($process.WaitForExit(20000)) {
+            if (Test-Path $stdout) { Get-Content $stdout }
+            if (Test-Path $stderr) { Get-Content $stderr }
+            throw "T8120 startup exited before the 20-second smoke-test window (exit code $($process.ExitCode))"
+          }
+          Stop-Process -Id $process.Id -Force
+          Write-Host "T8120 machine initialized and remained running for 20 seconds."
+
       - name: Build single-file Windows installer
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $exe = Get-ChildItem -Path build -Recurse -File -Filter "inferno-aarch64.exe" | Select-Object -First 1
-          if (-not $exe) { throw "inferno-aarch64.exe was not found under build/" }
+          $exe = Get-ChildItem -Path build -Recurse -File -Filter "inferno-aarch64w.exe" | Select-Object -First 1
+          if (-not $exe) { throw "inferno-aarch64w.exe (wxWidgets GUI) was not found under build/" }
 
           $buildRoot = (Resolve-Path build).Path
           $relativeExe = [System.IO.Path]::GetRelativePath($buildRoot, $exe.FullName).Replace("/", "\")
