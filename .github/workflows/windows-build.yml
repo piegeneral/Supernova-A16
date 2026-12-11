@@ -149,6 +149,12 @@ jobs:
           }
           if (-not $iscc) { throw "Inno Setup compiler ISCC.exe was not found in the standard install locations" }
 
+          # Seed a persistent per-user Apple NVRAM backing store for the GUI launch.
+          # The iBoot path resolves this device at machine/peripheral/nvram.
+          $nvramImage = Join-Path $distRoot "nvram.raw"
+          $nvramStream = [System.IO.File]::Open($nvramImage, [System.IO.FileMode]::Create, [System.IO.FileAccess]::ReadWrite)
+          try { $nvramStream.SetLength(8192) } finally { $nvramStream.Dispose() }
+
           $iss = @"
           [Setup]
           AppId={{A16-SUPERNOVA-INFERNO-WINDOWS}}
@@ -165,15 +171,19 @@ jobs:
           PrivilegesRequired=admin
           Uninstallable=yes
 
+          [Dirs]
+          Name: "{localappdata}\Supernova-A16"; Flags: uninsneveruninstall
+
           [Files]
           Source: "$buildRoot\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+          Source: "$nvramImage"; DestDir: "{localappdata}\Supernova-A16"; DestName: "nvram.raw"; Flags: onlyifdoesntexist uninsneveruninstall
 
           [Icons]
-          Name: "{autoprograms}\Supernova-A16"; Filename: "{app}\$relativeExe"; Parameters: "-machine t8120 -display wxwidgets"; WorkingDir: "{app}"
-          Name: "{autodesktop}\Supernova-A16"; Filename: "{app}\$relativeExe"; Parameters: "-machine t8120 -display wxwidgets"; WorkingDir: "{app}"
+          Name: "{autoprograms}\Supernova-A16"; Filename: "{app}\$relativeExe"; Parameters: "-machine t8120 -display wxwidgets -drive if=none,id=nvram,format=raw,file=""{localappdata}\Supernova-A16\nvram.raw"" -device apple-nvram,id=nvram,drive=nvram"; WorkingDir: "{app}"
+          Name: "{autodesktop}\Supernova-A16"; Filename: "{app}\$relativeExe"; Parameters: "-machine t8120 -display wxwidgets -drive if=none,id=nvram,format=raw,file=""{localappdata}\Supernova-A16\nvram.raw"" -device apple-nvram,id=nvram,drive=nvram"; WorkingDir: "{app}"
 
           [Run]
-          Filename: "{app}\$relativeExe"; Parameters: "-machine t8120 -display wxwidgets"; WorkingDir: "{app}"; Description: "Launch Supernova-A16"; Flags: postinstall nowait skipifsilent
+          Filename: "{app}\$relativeExe"; Parameters: "-machine t8120 -display wxwidgets -drive if=none,id=nvram,format=raw,file=""{localappdata}\Supernova-A16\nvram.raw"" -device apple-nvram,id=nvram,drive=nvram"; WorkingDir: "{app}"; Description: "Launch Supernova-A16"; Flags: postinstall nowait skipifsilent
           "@
           Set-Content -Path dist\Supernova-A16-Setup.iss -Value $iss -Encoding UTF8
           & $iscc dist\Supernova-A16-Setup.iss
@@ -226,6 +236,13 @@ jobs:
           if (-not $entry.WorkingDirectory -or
               -not (Test-Path $entry.WorkingDirectory -PathType Container)) {
             throw "Start menu entry has a missing or invalid working directory: $($entry.WorkingDirectory)"
+          }
+          if ($entry.Arguments -notmatch '-device\s+apple-nvram,id=nvram,drive=nvram') {
+            throw "Start menu entry is missing the Apple NVRAM device arguments: $($entry.Arguments)"
+          }
+          $nvramPath = Join-Path $env:LOCALAPPDATA "Supernova-A16\nvram.raw"
+          if (-not (Test-Path $nvramPath -PathType Leaf) -or (Get-Item $nvramPath).Length -ne 8192) {
+            throw "Installer did not provision the 8192-byte per-user NVRAM backing store at $nvramPath"
           }
 
           # Check that the installed GUI creates a visible top-level Windows window.
