@@ -1543,16 +1543,31 @@ wxIMPLEMENT_APP_NO_MAIN(CKIUIApp);
 
 extern "C" void* CKIUICreate(const CKIUIOptions* options)
 {
-    const auto app = new CKIUIApp;
-    app->configure(*options);
     static char  arg0[] = "inferno";
     static char* argv[] = {arg0, nullptr};
     int          argc   = 1;
+
+    // wxIMPLEMENT_APP_NO_MAIN supplies the application factory consumed by
+    // wxEntryStart(). Do not construct a second CKIUIApp before starting wx:
+    // wxEntryStart() owns creation and registration of wxTheApp.
     if (!wxEntryStart(argc, argv)) {
-        fprintf(stderr, "wx init failed\n");
+        fprintf(stderr, "wxEntryStart failed\n");
         exit(1);
     }
-    app->CallOnInit();
+
+    auto* app = dynamic_cast<CKIUIApp*>(wxApp::GetInstance());
+    if (app == nullptr) {
+        fprintf(stderr, "wxEntryStart did not create the CKIUIApp instance\n");
+        wxEntryCleanup();
+        exit(1);
+    }
+
+    app->configure(*options);
+    if (!app->CallOnInit()) {
+        fprintf(stderr, "wx CKIUIApp::OnInit failed\n");
+        wxEntryCleanup();
+        exit(1);
+    }
     return app;
 }
 
