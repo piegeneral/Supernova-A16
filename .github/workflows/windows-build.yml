@@ -169,11 +169,11 @@ jobs:
           Source: "$buildRoot\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
           [Icons]
-          Name: "{autoprograms}\Supernova-A16"; Filename: "{app}\$relativeExe"; Parameters: "-machine t8120"
-          Name: "{autodesktop}\Supernova-A16"; Filename: "{app}\$relativeExe"; Parameters: "-machine t8120"
+          Name: "{autoprograms}\Supernova-A16"; Filename: "{app}\$relativeExe"; Parameters: "-machine t8120 -display wxwidgets"; WorkingDir: "{app}"
+          Name: "{autodesktop}\Supernova-A16"; Filename: "{app}\$relativeExe"; Parameters: "-machine t8120 -display wxwidgets"; WorkingDir: "{app}"
 
           [Run]
-          Filename: "{app}\$relativeExe"; Parameters: "-machine t8120"; Description: "Launch Supernova-A16"; Flags: postinstall nowait skipifsilent
+          Filename: "{app}\$relativeExe"; Parameters: "-machine t8120 -display wxwidgets"; WorkingDir: "{app}"; Description: "Launch Supernova-A16"; Flags: postinstall nowait skipifsilent
           "@
           Set-Content -Path dist\Supernova-A16-Setup.iss -Value $iss -Encoding UTF8
           & $iscc dist\Supernova-A16-Setup.iss
@@ -185,13 +185,12 @@ jobs:
           }
           Write-Host "Created installer: $installer"
 
-      - name: Smoke-test installed Windows GUI
+      - name: Smoke-test installed Windows Start menu launch
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           $installer = (Resolve-Path dist\Supernova-A16-Setup.exe).Path
           $installRoot = Join-Path $env:RUNNER_TEMP "Supernova-A16-installed"
-          $nvram = Join-Path $env:RUNNER_TEMP "supernova-gui-smoke-nvram.raw"
           New-Item -ItemType Directory -Force -Path $installRoot | Out-Null
 
           $install = Start-Process -FilePath $installer -ArgumentList @(
@@ -201,25 +200,81 @@ jobs:
             throw "Windows installer exited with code $($install.ExitCode)"
           }
 
-          $gui = Get-ChildItem -Path $installRoot -Recurse -File -Filter "inferno-aarch64w.exe" | Select-Object -First 1
-          if (-not $gui) { throw "Installed wxWidgets GUI executable was not found" }
+          # Resolve the actual Start menu entry created by Inno Setup.
+          $programFolders = @(
+            [Environment]::GetFolderPath("CommonPrograms"),
+            [Environment]::GetFolderPath("Programs")
+          ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -Unique
+          $shortcut = $null
+          foreach ($folder in $programFolders) {
+            $shortcut = Get-ChildItem -Path $folder -Recurse -File -Filter "Supernova-A16.lnk" |
+              Select-Object -First 1
+            if ($shortcut) { break }
+          }
+          if (-not $shortcut) {
+            throw "Installer did not create a Supernova-A16 Start menu entry"
+          }
 
-          $stream = [System.IO.File]::Open($nvram, [System.IO.FileMode]::Create, [System.IO.FileAccess]::ReadWrite)
-          try { $stream.SetLength(8192) } finally { $stream.Dispose() }
-          $stdout = Join-Path $env:RUNNER_TEMP "supernova-gui.stdout.log"
-          $stderr = Join-Path $env:RUNNER_TEMP "supernova-gui.stderr.log"
-          $process = Start-Process -FilePath $gui.FullName -ArgumentList @(
-            "-machine", "t8120", "-drive", "if=none,id=nvram,format=raw,file=$nvram",
-            "-device", "apple-nvram,id=nvram,drive=nvram", "-display", "wxwidgets", "-S"
-          ) -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          $shell = New-Object -ComObject WScript.Shell
+          $entry = $shell.CreateShortcut($shortcut.FullName)
+          if (-not (Test-Path $entry.TargetPath -PathType Leaf)) {
+            throw "Start menu entry target does not exist: $($entry.TargetPath)"
+          }
+          if ($entry.Arguments -notmatch "(^|\s)-display\s+wxwidgets(\s|$)") {
+            throw "Start menu entry is missing the wxWidgets display argument: $($entry.Arguments)"
+          }
+          if (-not $entry.WorkingDirectory -or
+              -not (Test-Path $entry.WorkingDirectory -PathType Container)) {
+            throw "Start menu entry has a missing or invalid working directory: $($entry.WorkingDirectory)"
+          }
 
-          if ($process.WaitForExit(20000)) {
-            if (Test-Path $stdout) { Get-Content $stdout }
-            if (Test-Path $stderr) { Get-Content $stderr }
-            throw "Installed wxWidgets GUI exited before the 20-second startup window (exit code $($process.ExitCode))"
+          # Check that the installed GUI creates a visible top-level Windows window.
+          Add-Type -TypeDefinition @'
+          using System;
+          using System.Runtime.InteropServices;
+          public static class SupernovaWindowProbe {
+              public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+              [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc callback, IntPtr extra);
+              [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+              [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+              [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+              [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+              public static bool HasVisibleWindow(int pid) {
+                  bool found = false;
+                  EnumWindows(delegate(IntPtr hWnd, IntPtr extra) {
+                      uint owner;
+                      GetWindowThreadProcessId(hWnd, out owner);
+                      if (owner == (uint)pid && IsWindowVisible(hWnd)) {
+                          RECT r;
+                          if (GetWindowRect(hWnd, out r) && r.Right > r.Left && r.Bottom > r.Top) found = true;
+                      }
+                      return !found;
+                  }, IntPtr.Zero);
+                  return found;
+              }
+          }
+          '@
+
+          $process = Start-Process -FilePath $entry.TargetPath -ArgumentList $entry.Arguments -WorkingDirectory $entry.WorkingDirectory -PassThru
+          $visible = $false
+          $deadline = [DateTime]::UtcNow.AddSeconds(25)
+          while ([DateTime]::UtcNow -lt $deadline) {
+            $process.Refresh()
+            if ($process.HasExited) {
+              throw "Start menu target exited during startup (exit code $($process.ExitCode))"
+            }
+            if ([SupernovaWindowProbe]::HasVisibleWindow($process.Id)) {
+              $visible = $true
+              break
+            }
+            Start-Sleep -Milliseconds 500
+          }
+          if (-not $visible) {
+            Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+            throw "Start menu target stayed running but did not create a visible window"
           }
           Stop-Process -Id $process.Id -Force
-          Write-Host "Installed Windows GUI initialized and remained running for 20 seconds."
+          Write-Host "Installed Start menu entry target, arguments, working directory, and visible GUI window all passed."
 
       - name: Publish direct EXE download on GitHub Releases
         if: github.event_name != 'pull_request'
