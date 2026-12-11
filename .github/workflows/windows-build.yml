@@ -255,12 +255,17 @@ jobs:
           }
           '@
 
-          $process = Start-Process -FilePath $entry.TargetPath -ArgumentList $entry.Arguments -WorkingDirectory $entry.WorkingDirectory -PassThru
+          $stdout = Join-Path $env:RUNNER_TEMP "supernova-gui.stdout.log"
+          $stderr = Join-Path $env:RUNNER_TEMP "supernova-gui.stderr.log"
+          $process = Start-Process -FilePath $entry.TargetPath -ArgumentList $entry.Arguments -WorkingDirectory $entry.WorkingDirectory -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
           $visible = $false
           $deadline = [DateTime]::UtcNow.AddSeconds(25)
           while ([DateTime]::UtcNow -lt $deadline) {
             $process.Refresh()
             if ($process.HasExited) {
+              Write-Host "GUI process exited with code $($process.ExitCode). Captured application output follows."
+              if (Test-Path $stdout) { Get-Content $stdout }
+              if (Test-Path $stderr) { Get-Content $stderr }
               throw "Start menu target exited during startup (exit code $($process.ExitCode))"
             }
             if ([SupernovaWindowProbe]::HasVisibleWindow($process.Id)) {
@@ -271,6 +276,9 @@ jobs:
           }
           if (-not $visible) {
             Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+            Write-Host "GUI process remained alive but created no visible window. Captured application output follows."
+            if (Test-Path $stdout) { Get-Content $stdout }
+            if (Test-Path $stderr) { Get-Content $stderr }
             throw "Start menu target stayed running but did not create a visible window"
           }
           Stop-Process -Id $process.Id -Force
